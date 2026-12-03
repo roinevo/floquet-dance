@@ -1,0 +1,956 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ריקוד Floquet — מ-honeycomb עד Stairway</title>
+<meta name="description" content="משחק לימודי על קודי Floquet: honeycomb, CSS honeycomb, היפרבוליים, BB ו-Stairway.">
+<style>:root{--bg:#0b0e14;--bg2:#121722;--bg3:#1a2130;--line:#263044;--txt:#e7ecf5;--dim:#8d99b0;--X:#ff5d6c;--Y:#3ddc97;--Z:#5aa9ff;--gold:#ffd166;--ok:#3ddc97;--bad:#ff5d6c;--acc:#b48cff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:"Heebo","Assistant","Rubik","Segoe UI",Arial,sans-serif;font-size:16px;line-height:1.5}
+body{min-height:100vh;background:radial-gradient(1200px 600px at 80% -10%,#1b2340 0%,transparent 60%),radial-gradient(900px 500px at 0% 110%,#1d1533 0%,transparent 60%),var(--bg)}
+#app{max-width:980px;margin:0 auto;padding:14px 14px 60px}
+h1{font-size:30px;margin:.2em 0;font-weight:800;letter-spacing:.5px}
+h2{font-size:21px;margin:.2em 0;font-weight:700}
+h3{font-size:16px;margin:.6em 0 .2em;color:var(--dim);font-weight:600}
+a{color:var(--Z)}
+.ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
+.mono{font-family:"JetBrains Mono","Fira Code",Consolas,monospace;direction:ltr;unicode-bidi:isolate}
+.X{color:var(--X)}.Y{color:var(--Y)}.Z{color:var(--Z)}
+.sub{color:var(--dim)}
+.hero{padding:26px 6px 8px;text-align:center}
+.hero .logo{font-size:44px;font-weight:900;background:linear-gradient(90deg,var(--X),var(--Y),var(--Z));-webkit-background-clip:text;background-clip:text;color:transparent;display:inline-block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:16px}
+.tile{background:linear-gradient(180deg,var(--bg3),var(--bg2));border:1px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer;text-decoration:none;color:var(--txt);display:block;transition:transform .12s,border-color .12s;position:relative;min-height:104px}
+.tile:hover{transform:translateY(-2px);border-color:#3a4a6a}
+.tile .num{font-size:12px;color:var(--dim)}
+.tile .ttl{font-size:18px;font-weight:700;margin:2px 0}
+.tile .aha{font-size:13.5px;color:var(--dim)}
+.tile .stars{position:absolute;left:12px;top:10px;font-size:14px;letter-spacing:1px}
+.tile.soon{opacity:.45;cursor:default}
+.stars .on{color:var(--gold)}.stars .off{color:#3a4458}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.top .back{font-size:22px;text-decoration:none;color:var(--dim);padding:4px 10px;border:1px solid var(--line);border-radius:10px}
+.top .ttl{flex:1;font-size:20px;font-weight:800}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin:8px 0}
+.card.goal{border-color:#3b3470;background:linear-gradient(180deg,#191a33,#131726)}
+.card p{margin:.25em 0}
+details.why{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:8px 16px;margin:8px 0}
+details.why summary{cursor:pointer;font-weight:700;color:var(--acc)}
+details.why p,details.why li{font-size:14.5px;color:#cfd6e4}
+.stage{background:#0a0d13;border:1px solid var(--line);border-radius:14px;margin:8px 0;padding:6px;overflow:hidden;position:relative}
+.stage svg{display:block;width:100%;height:auto;touch-action:manipulation;user-select:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+button,.btn{font:inherit;color:var(--txt);background:var(--bg3);border:1px solid #33405c;border-radius:10px;padding:8px 14px;cursor:pointer;min-height:40px}
+button:hover{border-color:#5a6c94}
+button.pri{background:linear-gradient(180deg,#3b4fd8,#2c3aa8);border-color:#5a6cf0;font-weight:700}
+button.on{outline:2px solid var(--acc)}
+button:disabled{opacity:.4;cursor:default}
+button.px{border-color:var(--X);color:var(--X)}button.py{border-color:var(--Y);color:var(--Y)}button.pz{border-color:var(--Z);color:var(--Z)}
+.chip{background:var(--bg3);border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:14px;white-space:nowrap}
+.chip b{font-weight:800}
+.msg{min-height:1.6em;font-weight:600;margin:6px 2px}
+.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+.steps{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.steps .st{display:flex;gap:8px;align-items:flex-start;color:var(--dim);font-size:15px}
+.steps .st.cur{color:var(--txt)}.steps .st.done{color:var(--ok)}
+.steps .st .bx{width:20px;flex:none;text-align:center}
+.isg{display:flex;flex-wrap:wrap;gap:6px;direction:ltr;justify-content:flex-end}
+.isg .g{font-family:"JetBrains Mono",Consolas,monospace;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:2px 7px;background:#0f141d;opacity:.35;transition:all .25s}
+.isg .g.in{opacity:1;border-color:#55617c;box-shadow:0 0 8px rgba(120,150,255,.25)}
+.testlist{font-size:14px;direction:rtl}
+.testlist div{padding:5px 8px;border-bottom:1px solid var(--line)}
+.testlist .ok{color:var(--ok)}.testlist .fail{color:var(--bad)}.testlist .skip{color:var(--dim)}
+.refs li{margin:.5em 0;font-size:15px}
+table.cmp{border-collapse:collapse;width:100%;font-size:14px;direction:ltr}
+table.cmp td,table.cmp th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:center}
+table.cmp th{color:var(--dim);font-weight:600}
+svg text{font-family:"JetBrains Mono",Consolas,monospace;pointer-events:none}
+.pulse{animation:pulse .5s ease-out}
+@keyframes pulse{0%{stroke-width:9;opacity:.3}100%{}}
+.flash{animation:flash .9s ease-in-out infinite alternate}
+@keyframes flash{from{opacity:.45}to{opacity:1}}
+.pop{animation:pop .35s ease-out}
+@keyframes pop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+@media(max-width:520px){#app{padding:8px 8px 50px}h1{font-size:24px}.hero .logo{font-size:34px}.top .ttl{font-size:17px}button{padding:8px 11px}.card{padding:10px 12px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>/* ===== Floquet-dance engine: exact stabilizer maths over GF(2) =====
+   Pure functions, no DOM. Works in the browser (global QE) and in node (module.exports). */
+(function (root) {
+'use strict';
+const QE = {};
+
+/* ---------- bit helpers ---------- */
+function popc(v) { v = v - ((v >>> 1) & 0x55555555); v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; }
+QE.popc = popc;
+
+/* ---------- dense GF(2) matrices: array of Uint32Array rows ---------- */
+QE.zeros = (r, c) => { const W = (c + 31) >>> 5, m = []; for (let i = 0; i < r; i++) m.push(new Uint32Array(W)); m.cols = c; return m; };
+QE.getb = (row, j) => (row[j >>> 5] >>> (j & 31)) & 1;
+QE.setb = (row, j) => { row[j >>> 5] |= (1 << (j & 31)); };
+QE.flipb = (row, j) => { row[j >>> 5] ^= (1 << (j & 31)); };
+QE.fromRows = (rows, c) => { const m = QE.zeros(rows.length, c); rows.forEach((r, i) => r.forEach(j => QE.flipb(m[i], j))); return m; };
+/* row-reduce in place (over columns in order `cols`, default all). returns {rank, pivots:[col per pivot row]} */
+QE.rref = function (m, ncols, colOrder) {
+  const R = m.length; let rank = 0; const piv = [];
+  const cols = colOrder || Array.from({ length: ncols }, (_, i) => i);
+  for (const c of cols) {
+    if (rank >= R) break;
+    const w = c >>> 5, b = 1 << (c & 31);
+    let p = -1;
+    for (let i = rank; i < R; i++) if (m[i][w] & b) { p = i; break; }
+    if (p < 0) continue;
+    const t = m[p]; m[p] = m[rank]; m[rank] = t;
+    const pr = m[rank], W = pr.length;
+    for (let i = 0; i < R; i++) if (i !== rank && (m[i][w] & b)) { const ri = m[i]; for (let k = 0; k < W; k++) ri[k] ^= pr[k]; }
+    piv.push(c); rank++;
+  }
+  return { rank, pivots: piv };
+};
+QE.rank = function (m, ncols) { const c = m.map(r => r.slice()); return QE.rref(c, ncols).rank; };
+/* null space basis of m (rows x ncols): vectors v with m v = 0 */
+QE.nullspace = function (m, ncols) {
+  const c = m.map(r => r.slice()); const { rank, pivots } = QE.rref(c, ncols);
+  const isP = new Uint8Array(ncols); pivots.forEach(p => isP[p] = 1);
+  const out = [];
+  for (let f = 0; f < ncols; f++) if (!isP[f]) {
+    const v = new Uint32Array((ncols + 31) >>> 5); QE.setb(v, f);
+    for (let i = 0; i < rank; i++) if (QE.getb(c[i], f)) QE.setb(v, pivots[i]);
+    out.push(v);
+  }
+  return out;
+};
+
+/* ---------- Pauli strings ----------
+   sparse form: array of [qubit, 'X'|'Y'|'Z'];  dense form: {x:Uint32Array, z:Uint32Array} */
+QE.P = function (str) { // "X0 X1" or "Z3 Z7"
+  return str.trim().split(/\s+/).map(t => [parseInt(t.slice(1), 10), t[0]]);
+};
+QE.dense = function (sp, n) { const W = (n + 31) >>> 5, x = new Uint32Array(W), z = new Uint32Array(W); for (const [q, p] of sp) { if (p !== 'Z') QE.flipb(x, q); if (p !== 'X') QE.flipb(z, q); } return { x, z }; };
+QE.sparse = function (d, n) { const o = []; for (let q = 0; q < n; q++) { const a = QE.getb(d.x, q), b = QE.getb(d.z, q); if (a || b) o.push([q, a ? (b ? 'Y' : 'X') : 'Z']); } return o; };
+QE.commute = function (a, b) { let s = 0; for (let k = 0; k < a.x.length; k++) s ^= (a.x[k] & b.z[k]) ^ (a.z[k] & b.x[k]); return (popc(s) & 1) === 0; }; // note: parity of popcount of xor = xor of parities
+QE.mul = function (a, b) { const x = a.x.slice(), z = a.z.slice(); for (let k = 0; k < x.length; k++) { x[k] ^= b.x[k]; z[k] ^= b.z[k]; } return { x, z }; };
+QE.weight = function (d) { let w = 0; for (let k = 0; k < d.x.length; k++) w += popc(d.x[k] | d.z[k]); return w; };
+/* symplectic row [x|z] for rank computations */
+QE.symRow = function (d, n) { const r = new Uint32Array(((2 * n) + 31) >>> 5); for (let q = 0; q < n; q++) { if (QE.getb(d.x, q)) QE.setb(r, q); if (QE.getb(d.z, q)) QE.setb(r, n + q); } return r; };
+QE.rowToDense = function (r, n) { const W = (n + 31) >>> 5, x = new Uint32Array(W), z = new Uint32Array(W); for (let q = 0; q < n; q++) { if (QE.getb(r, q)) QE.setb(x, q); if (QE.getb(r, n + q)) QE.setb(z, q); } return { x, z }; };
+/* rank of the group generated by a list of dense Paulis (signs ignored) */
+QE.groupRank = function (list, n) { return QE.rank(list.map(d => QE.symRow(d, n)), 2 * n); };
+/* is p in the group generated by list (up to sign)? */
+QE.inGroup = function (p, list, n) { const r0 = QE.groupRank(list, n); return QE.groupRank(list.concat([p]), n) === r0; };
+
+/* ---------- Stabilizer tableau (Aaronson–Gottesman), measurement-only ----------
+   n system qubits A.  purify=true adds n reference qubits R, with A_i R_i in a Bell pair:
+   the state restricted to A is maximally mixed, so the stabilizers supported on A alone are
+   exactly the instantaneous stabilizer group (ISG) generated by the measurements so far, and
+   the rows entangled with R restrict to logical operators (method of Stairway paper Sec. VI C 1).
+   Each stabilizer row carries: r (sign bit), e (error-frame bit: sign differs from the noiseless
+   prediction), rec (set of measurement indices whose outcome product gives the sign). */
+class Tab {
+  constructor(n, opts) {
+    opts = opts || {};
+    this.n = n; this.purify = opts.purify !== false; this.N = this.purify ? 2 * n : n;
+    this.signs = opts.signs !== false; this.trackRec = !!opts.rec;
+    this.rng = opts.rng || Math.random;
+    const N = this.N, W = this.W = (N + 31) >>> 5;
+    this.x = new Uint32Array(2 * N * W); this.z = new Uint32Array(2 * N * W);
+    this.r = new Uint8Array(2 * N); this.e = new Uint8Array(2 * N);
+    this.rec = this.trackRec ? new Array(2 * N).fill(null).map(() => new Set()) : null;
+    this.nmeas = 0;
+    if (this.purify) {
+      for (let i = 0; i < n; i++) { // stabilizers X_i X_i', Z_i Z_i' ; destabilizers Z_i, X_i'
+        this._set(N + i, i, 1, 0); this._set(N + i, n + i, 1, 0); this._set(i, i, 0, 1);
+        this._set(N + n + i, i, 0, 1); this._set(N + n + i, n + i, 0, 1); this._set(n + i, n + i, 1, 0);
+      }
+    } else { for (let i = 0; i < n; i++) { this._set(N + i, i, 0, 1); this._set(i, i, 1, 0); } } // |0..0>
+    if (this.trackRec) for (let i = 0; i < N; i++) this.rec[N + i].add(-1 - i); // virtual "initial" records
+  }
+  _set(row, q, xb, zb) { const k = row * this.W + (q >>> 5), b = 1 << (q & 31); if (xb) this.x[k] |= b; if (zb) this.z[k] |= b; }
+  _anti(row, sp) { let s = 0; const W = this.W, x = this.x, z = this.z, o = row * W; for (let t = 0; t < sp.length; t++) { const q = sp[t][0], p = sp[t][1], k = o + (q >>> 5), sh = q & 31; if (p !== 'X') s ^= x[k] >>> sh; if (p !== 'Z') s ^= z[k] >>> sh; } return s & 1; }
+  /* row h <- row h * row i (phase tracked if signs) */
+  _rowsum(h, i) {
+    const W = this.W, x = this.x, z = this.z, oh = h * W, oi = i * W;
+    if (this.signs) {
+      let cnt = 0;
+      for (let k = 0; k < W; k++) {
+        const x1 = x[oi + k], z1 = z[oi + k], x2 = x[oh + k], z2 = z[oh + k];
+        const Y = x1 & z1, X = x1 & ~z1, Z = ~x1 & z1;
+        const pos = (Y & z2 & ~x2) | (X & z2 & x2) | (Z & x2 & ~z2);
+        const neg = (Y & x2 & ~z2) | (X & z2 & ~x2) | (Z & x2 & z2);
+        cnt += popc(pos) - popc(neg);
+      }
+      const tot = (2 * this.r[h] + 2 * this.r[i] + cnt) & 3; // 0 or 2 for commuting rows
+      this.r[h] = tot >>> 1;
+    }
+    for (let k = 0; k < W; k++) { x[oh + k] ^= x[oi + k]; z[oh + k] ^= z[oi + k]; }
+    this.e[h] ^= this.e[i];
+    if (this.trackRec) { const a = this.rec[h]; for (const v of this.rec[i]) { if (a.has(v)) a.delete(v); else a.add(v); } }
+  }
+  /* measure sparse Pauli. opts: {flip:true} = outcome reported wrong (measurement error);
+     force: 0/1 fixes a random outcome.
+     returns {m, det, out, fired, recs} : m index, det=deterministic?, out = reported bit (0:+1, 1:-1),
+     fired = (det && outcome differs from noiseless prediction), recs = detector record set (incl. m) */
+  measure(sp, opts) {
+    const N = this.N, W = this.W, peek = !!(opts && opts.peek), m = peek ? -1 : this.nmeas++;
+    let p = -1;
+    for (let i = N; i < 2 * N; i++) if (this._anti(i, sp)) { p = i; break; }
+    if (peek && p >= 0) return { m, det: false };
+    const flip = opts && opts.flip ? 1 : 0;
+    if (p >= 0) {
+      for (let i = 0; i < 2 * N; i++) if (i !== p && this._anti(i, sp)) this._rowsum(i, p);
+      const d = p - N, x = this.x, z = this.z;
+      for (let k = 0; k < W; k++) { x[d * W + k] = x[p * W + k]; z[d * W + k] = z[p * W + k]; x[p * W + k] = 0; z[p * W + k] = 0; }
+      for (const [q, pp] of sp) this._set(p, q, pp !== 'Z', pp !== 'X');
+      const out = (opts && opts.force != null) ? opts.force : (this.rng() < 0.5 ? 0 : 1);
+      this.r[p] = out; this.e[p] = flip;
+      if (this.trackRec) { this.rec[p] = new Set([m]); }
+      return { m, det: false, out: out ^ flip, fired: false, recs: null };
+    }
+    // deterministic: product of stabilizers whose destabilizer anticommutes with P
+    const S = 2 * N; // scratch row index not stored: accumulate manually
+    let sx = new Uint32Array(W), sz = new Uint32Array(W), sr = 0, se = 0, cntTot = 0; const recs = this.trackRec ? new Set([m]) : null;
+    for (let i = 0; i < N; i++) if (this._anti(i, sp)) {
+      const o = (i + N) * W;
+      if (this.signs) {
+        let cnt = 0;
+        for (let k = 0; k < W; k++) {
+          const x1 = this.x[o + k], z1 = this.z[o + k], x2 = sx[k], z2 = sz[k];
+          const Y = x1 & z1, X = x1 & ~z1, Z = ~x1 & z1;
+          cnt += popc((Y & z2 & ~x2) | (X & z2 & x2) | (Z & x2 & ~z2)) - popc((Y & x2 & ~z2) | (X & z2 & ~x2) | (Z & x2 & z2));
+        }
+        cntTot = (cntTot + 2 * this.r[i + N] + cnt) & 3;
+      }
+      for (let k = 0; k < W; k++) { sx[k] ^= this.x[o + k]; sz[k] ^= this.z[o + k]; }
+      se ^= this.e[i + N];
+      if (recs) for (const v of this.rec[i + N]) { if (recs.has(v)) recs.delete(v); else recs.add(v); }
+    }
+    sr = (cntTot >>> 1) & 1;
+    return { m, det: true, out: sr ^ flip, fired: !!(se ^ flip), recs };
+  }
+  /* apply a Pauli error (sparse) to the state */
+  error(sp) { const N = this.N; for (let i = N; i < 2 * N; i++) if (this._anti(i, sp)) { this.r[i] ^= 1; this.e[i] ^= 1; } }
+  /* value of sp if it is currently a stabilizer (does not touch the state): {det, out} */
+  peek(sp) { return this.measure(sp, { peek: true }); }
+  /* would measuring sp be deterministic right now? */
+  isDet(sp) { const N = this.N; for (let i = N; i < 2 * N; i++) if (this._anti(i, sp)) return false; return true; }
+  /* Extract ISG generators (dense on A), logical operator basis (2k dense Paulis on A), and k.
+     Only meaningful with purify. */
+  analyse() {
+    const n = this.n, N = this.N, W = this.W;
+    if (!this.purify) throw new Error('analyse needs purify');
+    // matrix rows: [xR | zR | xA | zA]  -> eliminate R columns first
+    const rows = [];
+    for (let i = N; i < 2 * N; i++) {
+      const row = new Uint32Array(((4 * n) + 31) >>> 5);
+      for (let q = 0; q < n; q++) {
+        const kA = i * W + (q >>> 5), bA = (q & 31), kR = i * W + ((n + q) >>> 5), bR = ((n + q) & 31);
+        if ((this.x[kR] >>> bR) & 1) QE.setb(row, q);
+        if ((this.z[kR] >>> bR) & 1) QE.setb(row, n + q);
+        if ((this.x[kA] >>> bA) & 1) QE.setb(row, 2 * n + q);
+        if ((this.z[kA] >>> bA) & 1) QE.setb(row, 3 * n + q);
+      }
+      rows.push(row);
+    }
+    const rk = QE.rref(rows, 2 * n).rank; // pivots within R columns
+    const isg = [], rest = [];
+    for (let i = 0; i < rows.length; i++) {
+      if (i < rk) rest.push(rows[i]);
+      else { const x = new Uint32Array((n + 31) >>> 5), z = new Uint32Array((n + 31) >>> 5); for (let q = 0; q < n; q++) { if (QE.getb(rows[i], 2 * n + q)) QE.setb(x, q); if (QE.getb(rows[i], 3 * n + q)) QE.setb(z, q); } isg.push({ x, z }); }
+    }
+    // among `rest`, eliminate A columns: rows left with zero A-part are R-only; pivot rows give logicals mod ISG
+    // logical operators = A-parts of rest rows that are independent modulo ISG
+    const isgRows = isg.map(d => QE.symRow(d, n));
+    const base = isgRows.map(r => r.slice()); const r0 = QE.rref(base, 2 * n).rank;
+    const logs = []; let cur = base.slice(0, r0).map(r => r.slice()), curRank = r0;
+    for (const row of rest) {
+      const x = new Uint32Array((n + 31) >>> 5), z = new Uint32Array((n + 31) >>> 5);
+      for (let q = 0; q < n; q++) { if (QE.getb(row, 2 * n + q)) QE.setb(x, q); if (QE.getb(row, 3 * n + q)) QE.setb(z, q); }
+      const d = { x, z }, sr = QE.symRow(d, n);
+      const trial = cur.map(r => r.slice()); trial.push(sr.slice());
+      const rr = QE.rref(trial, 2 * n).rank;
+      if (rr > curRank) { logs.push(d); cur = trial.slice(0, rr); curRank = rr; }
+    }
+    return { isg, rank: isg.length, k: n - isg.length, logicals: logs };
+  }
+}
+QE.Tab = Tab;
+
+/* seeded rng (mulberry32) */
+QE.rng = function (seed) { let a = seed >>> 0; return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+
+/* ================= STAIRWAY CODES (Jacoby, Retzker, Pastawski, arXiv:2603.00228) =================
+   Space-time lattice Z^7 with basis (j0; j1..j6) (Sec. III B), time covector t=(2,1,1,1,1,1,1) (Eq. 3),
+   quotient by the 6 periodicity vectors of Lambda' (Table II), all orthogonal to t.
+   Each cell has a Z-check half-cell (time l.t) and an X-check half-cell (time l.t+1).  8 qubits pass
+   through each half-cell per time step.  Slots are named by the leg through which the qubit enters
+   (Fig. 6b), routing follows the worldline cycles of Fig. 6d:
+       R-type: j1 -> j3 -> j4 -> tauR -> j5 -> j6 -> j2 -> tauR
+       L-type: j2 -> j6 -> j5 -> tauL -> j4 -> j3 -> j1 -> tauL
+   Z half-cell slots (Fig. 6b/6c labels q0..q7), in-leg -> out-leg:
+       q0:-j5->tauL  q1:-j1->j3  q2:tauL->j2  q3:-j3->j4  q4:-j6->j5  q5:tauR->j1  q6:-j2->j6  q7:-j4->tauR
+   X half-cell slots (we name them x0..x7), in-leg -> out-leg:
+       x0:tauL->j4  x1:-j6->j2  x2:-j1->tauL  x3:-j4->j3  x4:-j5->j6  x5:-j2->tauR  x6:-j3->j1  x7:tauR->j5
+   Pairwise measurements inside a half-cell (Fig. 6c; Z-spiders split into ZZ, X-spiders into XX, Fig. 3):
+     Z half-cell: data Z-spiders (weight 6): ZZ(q1,q2) then ZZ(q0,q1);  ZZ(q5,q6) then ZZ(q6,q7)
+                  check X-spider (weight 8, 4 measurements, one redundant = local detector):
+                  XX(q3,q4), then XX(q2,q3) & XX(q4,q5), then XX(q2,q5)
+     X half-cell: check Z-spider: ZZ(x2,x5), then ZZ(x2,x3) & ZZ(x5,x4), then ZZ(x3,x4)
+                  data X-spiders: XX(x0,x1) then XX(x1,x2);  XX(x7,x6) then XX(x6,x5)
+   3 sub-steps per half-cell (Sec. III C). */
+QE.STAIR = {
+  t: [2, 1, 1, 1, 1, 1, 1],
+  // out move per slot: [dj index (0 = half step tau), next half-cell type, next slot]
+  Z: { out: [[0, 'X', 0], [3, 'Z', 3], [2, 'Z', 6], [4, 'Z', 7], [5, 'Z', 0], [1, 'Z', 1], [6, 'Z', 4], [0, 'X', 7]],
+       inLeg: ['-j5', '-j1', 'τL', '-j3', '-j6', 'τR', '-j2', '-j4'],
+       ops: [[['Z', 1, 2], ['Z', 5, 6], ['X', 3, 4]], [['Z', 0, 1], ['Z', 6, 7], ['X', 2, 3], ['X', 4, 5]], [['X', 2, 5]]] },
+  X: { out: [[4, 'X', 3], [2, 'X', 5], [0, 'Z', 2], [3, 'X', 6], [6, 'X', 1], [0, 'Z', 5], [1, 'X', 2], [5, 'X', 4]],
+       inLeg: ['τL', '-j6', '-j1', '-j4', '-j5', '-j2', '-j3', 'τR'],
+       ops: [[['Z', 2, 5], ['X', 0, 1], ['X', 7, 6]], [['Z', 2, 3], ['Z', 5, 4]], [['Z', 3, 4], ['X', 1, 2], ['X', 6, 5]]] },
+  // Table II of the paper (rows = periodicity vectors p'_i in the basis j0..j6)
+  codes: {
+    '192': { nkd: [192, 16, 4], dTxt: '4', Lam: [[-2, 4, 0, 0, 0, 0, 0], [-3, 0, 6, 0, 0, 0, 0], [-2, 0, 5, -1, 0, 0, 0], [-1, 3, 0, 0, -1, 0, 0], [-3, 3, 4, 0, 0, -1, 0], [-2, 3, 2, 0, 0, 0, -1]] },
+    '288': { nkd: [288, 14, 10], dTxt: '9 ≤ d ≤ 10', Lam: [[-3, 6, 0, 0, 0, 0, 0], [-3, 0, 6, 0, 0, 0, 0], [-2, 3, 2, -1, 0, 0, 0], [-4, 5, 4, 0, -1, 0, 0], [-2, 4, 1, 0, 0, -1, 0], [-3, 4, 3, 0, 0, 0, -1]] },
+    '576': { nkd: [576, 14, 20], dTxt: '≤ 20', Lam: [[-3, 6, 0, 0, 0, 0, 0], [-6, 0, 12, 0, 0, 0, 0], [-4, 4, 5, -1, 0, 0, 0], [-1, 1, 2, 0, -1, 0, 0], [-3, 2, 5, 0, 0, -1, 0], [-5, 1, 10, 0, 0, 0, -1]] }
+  }
+};
+/* Build a Stairway code from Lambda' (template form of Eq. 6: rows 0,1 axis-like in j1,j2; rows 2..5 have -1 in j3..j6).
+   Returns {n, d1, d2, steps: [T][sub] -> list of [P, qa, qb, cellKey, h], period: 8,
+            where qubits are worldline indices 0..n-1, schedule given for T in [0, Tmax) } */
+QE.stairway = function (Lam, Tmax) {
+  const S = QE.STAIR, t = S.t, d1 = Lam[0][1], d2 = Lam[1][2];
+  for (const p of Lam) { let s = 0; for (let i = 0; i < 7; i++) s += p[i] * t[i]; if (s !== 0) throw new Error('periodicity vector not orthogonal to t'); }
+  const mod = (a, b) => ((a % b) + b) % b;
+  function canon(l) { // -> [l0,l1,l2]
+    l = l.slice();
+    for (let c = 3; c <= 6; c++) { const f = l[c]; if (f) for (let i = 0; i < 7; i++) l[i] += f * Lam[c - 1][i]; }
+    let f = Math.floor(l[1] / d1); if (f) for (let i = 0; i < 7; i++) l[i] -= f * Lam[0][i];
+    f = Math.floor(l[2] / d2); if (f) for (let i = 0; i < 7; i++) l[i] -= f * Lam[1][i];
+    return [l[0], l[1], l[2]];
+  }
+  // qubit ids at time 0: half-cells with time 0
+  const id = new Map(); let n = 0; const pos = []; // pos[q] = {h, l:[l0,l1,l2], s}
+  function cellsAt(h, T) { // canonical cells of half-cell type h at time T
+    const out = [], TT = h === 'Z' ? T : T - 1;
+    for (let a = 0; a < d1; a++) for (let b = 0; b < d2; b++) { const r = TT - a - b; if (mod(r, 2) === 0) out.push([r / 2, a, b]); }
+    return out;
+  }
+  for (const h of ['Z', 'X']) for (const l of cellsAt(h, 0)) for (let s = 0; s < 8; s++) { id.set(h + l.join(',') + ':' + s, n); pos.push({ h, l, s }); n++; }
+  const steps = [];
+  let cur = pos.map(p => ({ h: p.h, l: p.l.slice(), s: p.s }));
+  for (let T = 0; T < Tmax; T++) {
+    // group qubits by half-cell
+    const cells = new Map();
+    cur.forEach((p, q) => { const key = p.h + p.l.join(','); if (!cells.has(key)) cells.set(key, { h: p.h, l: p.l, q: new Array(8).fill(-1) }); cells.get(key).q[p.s] = q; });
+    const sub = [[], [], []];
+    for (const [key, c] of cells) {
+      if (c.q.indexOf(-1) >= 0) throw new Error('half-cell not full at T=' + T + ' ' + key);
+      S[c.h].ops.forEach((ops, si) => ops.forEach(([P, a, b]) => sub[si].push([P, c.q[a], c.q[b], key, c.h])));
+    }
+    steps.push(sub);
+    // move
+    cur = cur.map(p => {
+      const [dj, nh, ns] = S[p.h].out[p.s]; const l7 = [p.l[0], p.l[1], p.l[2], 0, 0, 0, 0];
+      if (dj === 0) { if (p.h === 'X') l7[0] += 1; } else l7[dj] += 1;
+      return { h: nh, l: canon(l7), s: ns };
+    });
+  }
+  return { n, d1, d2, steps, period: 8, pos, cellsAt, canon };
+};
+/* run a pairwise-measurement schedule on a tableau; returns tab */
+QE.runStairway = function (code, tab, T0, T1) {
+  for (let T = T0; T < T1; T++) for (const sub of code.steps[T]) for (const [P, a, b] of sub) tab.measure([[a, P], [b, P]]);
+  return tab;
+};
+
+
+/* ================= HONEYCOMB lattice on a torus =================
+   Hexagons at triangular-lattice points (a,b), a in Z_La, b in Z_Lb (La, Lb multiples of 3), colour (a-b) mod 3.
+   Colour c in {0:red,1:green,2:blue} <-> Pauli X,Y,Z (convention of Gidney et al. 2108.10457 Fig. 1:
+   an edge has the colour of the two hexagons it connects, and measures P_c P_c).
+   Vertices: A(a,b) = common corner of hexes (a,b),(a+1,b),(a,b+1); B(a,b) = corner of (a+1,b),(a,b+1),(a+1,b+1). */
+QE.PAULI = ['X', 'Y', 'Z'];
+QE.honeycomb = function (La, Lb) {
+  const mod = (x, m) => ((x % m) + m) % m;
+  const A = (a, b) => 2 * (mod(a, La) * Lb + mod(b, Lb)), B = (a, b) => A(a, b) + 1;
+  const H = (a, b) => mod(a, La) * Lb + mod(b, Lb);
+  const n = 2 * La * Lb, pos = new Array(n), edges = [], hexes = [];
+  const ux = 1, uy = 0, vx = 0.5, vy = Math.sqrt(3) / 2;
+  for (let a = 0; a < La; a++) for (let b = 0; b < Lb; b++) {
+    const cx = a * ux + b * vx, cy = a * uy + b * vy;
+    pos[A(a, b)] = [cx + (ux + vx) / 3, cy + (uy + vy) / 3];
+    pos[B(a, b)] = [cx + 2 * (ux + vx) / 3, cy + 2 * (uy + vy) / 3];
+    // three edges at A(a,b):  to B(a,b) colour (a-b); to B(a-1,b) colour (a-b+1); to B(a,b-1) colour (a-b-1)
+    edges.push({ q: [A(a, b), B(a, b)], c: mod(a - b, 3), cell: [a, b], dir: 0, links: [H(a, b), H(a + 1, b + 1)] });
+    edges.push({ q: [A(a, b), B(a - 1, b)], c: mod(a - b + 1, 3), cell: [a, b], dir: 1, links: [H(a + 1, b), H(a - 1, b + 1)] });
+    edges.push({ q: [A(a, b), B(a, b - 1)], c: mod(a - b - 1, 3), cell: [a, b], dir: 2, links: [H(a, b + 1), H(a + 1, b - 1)] });
+    hexes[H(a, b)] = { c: mod(a - b, 3), ab: [a, b], center: [cx, cy], q: [A(a, b), B(a - 1, b), A(a - 1, b), B(a - 1, b - 1), A(a, b - 1), B(a, b - 1)] };
+  }
+  edges.forEach((e, i) => { e.id = i; e.P = QE.PAULI[e.c]; e.sp = [[e.q[0], e.P], [e.q[1], e.P]]; });
+  hexes.forEach((h, i) => { h.id = i; h.P = QE.PAULI[h.c]; h.sp = h.q.map(q => [q, h.P]); h.edges = edges.filter(e => h.q.includes(e.q[0]) && h.q.includes(e.q[1])).map(e => e.id); });
+  const byColor = [0, 1, 2].map(c => edges.filter(e => e.c === c).map(e => e.id));
+  return { kind: 'honeycomb', La, Lb, n, pos, edges, hexes, byColor, u: [ux, uy], v: [vx, vy], A, B, H };
+};
+/* a homologically nontrivial cycle of edges: walk along direction 'a' (ia=0) or 'b' (ia=1). returns edge ids */
+QE.honeycombCycle = function (hc, dirIdx, off) {
+  off = off || 0; const out = [], find = (q1, q2) => hc.edges.find(e => (e.q[0] === q1 && e.q[1] === q2) || (e.q[0] === q2 && e.q[1] === q1)).id;
+  if (dirIdx === 0) for (let a = 0; a < hc.La; a++) { out.push(find(hc.A(a, off), hc.B(a, off))); out.push(find(hc.B(a, off), hc.A(a + 1, off))); }
+  else for (let b = 0; b < hc.Lb; b++) { out.push(find(hc.A(off, b), hc.B(off, b))); out.push(find(hc.B(off, b), hc.A(off, b + 1))); }
+  return out;
+};
+/* product of sparse Paulis as dense (sign ignored) */
+QE.prod = function (sps, n) { let d = QE.dense([], n); for (const sp of sps) d = QE.mul(d, QE.dense(sp, n)); return d; };
+
+/* ================= generic Floquet runner =================
+   code: {n, checks:[{sp, ...}], schedule:[[check ids] per round]}  (schedule repeats)
+   Keeps a Tab with records; history of measurement results; detectors found on the fly. */
+class Runner {
+  constructor(code, opts) {
+    opts = opts || {};
+    this.code = code; this.tab = new Tab(code.n, { rec: opts.rec !== false, rng: opts.rng, signs: opts.signs !== false, purify: opts.purify !== false });
+    this.round = 0; this.hist = []; // hist[m] = {m, check, round, out, det, fired, recs}
+    this.dets = [];                 // deterministic events: {m, round, check, fired, recs:[m...]}
+    this.frame = QE.dense([], code.n); // cumulative Pauli error (Pauli frame; no unitaries so it never changes)
+    this.flips = [];                // flips[m] = 1 if outcome m differs from the reference (noiseless) run
+  }
+  /* parity of a set of measurement indices relative to the noiseless run (detector value) */
+  parity(ms) { let s = 0; for (const m of ms) s ^= this.flips[m]; return s; }
+  /* measure all checks of the next round (or the given list). flips: Set of check ids whose reported outcome is wrong */
+  step(list, flips) {
+    const sched = this.code.schedule; list = list || sched[this.round % sched.length];
+    const res = [];
+    for (const id of list) {
+      const mf = flips && flips.has(id) ? 1 : 0, sp = this.code.checks[id].sp;
+      let an = 0; for (const [q, P] of sp) { if (P !== 'X') an ^= QE.getb(this.frame.x, q); if (P !== 'Z') an ^= QE.getb(this.frame.z, q); }
+      this.flips.push(an ^ mf);
+      const r = this.tab.measure(sp, mf ? { flip: true } : null);
+      const h = { m: r.m, check: id, round: this.round, out: r.out, det: r.det, fired: r.fired, recs: r.recs ? Array.from(r.recs).sort((a, b) => a - b) : null };
+      this.hist.push(h); res.push(h);
+      if (r.det) this.dets.push(h);
+    }
+    this.round++; return res;
+  }
+  error(sp) { this.tab.error(sp); this.frame = QE.mul(this.frame, QE.dense(sp, this.code.n)); }
+  /* any stabilizer (incl. rows entangled with the reference = logical information) still flipped? */
+  frameClean() { const N = this.tab.N; for (let i = N; i < 2 * N; i++) if (this.tab.e[i]) return false; return true; }
+}
+QE.Runner = Runner;
+QE.honeycombCode = function (La, Lb, order) { // order: array of colours per round, default [0,1,2]
+  const hc = QE.honeycomb(La, Lb); order = order || [0, 1, 2];
+  hc.checks = hc.edges; hc.schedule = order.map(c => hc.byColor[c]); hc.order = order; return hc;
+};
+/* Structural detectors of a schedule whose rounds each measure all edges of one colour (honeycomb) or colour+basis (CSS):
+   given the Runner history, returns for the last completed round the list of
+   {hex, recs:[m...], round} : plaquette value now (6 edge outcomes from the last two rounds) x its previous value.
+   Honeycomb (Gidney et al. Fig. 1): plaquette of colour c is the product of the edges of the two other colours. */
+QE.honeycombDetectors = function (R) {
+  const hc = R.code, r = R.round - 1; if (r < 1) return [];
+  const lastOf = new Map(); // key edge id -> list of {m, round}
+  const mOf = (round) => R.hist.filter(h => h.round === round);
+  const cNow = hc.order[r % hc.order.length], cPrev = hc.order[(r - 1) % hc.order.length];
+  if (cNow === cPrev) return [];
+  const cPl = 3 - cNow - cPrev, out = [];
+  // find the previous pair of consecutive rounds (r2-1, r2) with the same colours {cPrev,cNow} (any order), r2 < r-0
+  let r2 = -1; for (let q = r - 1; q >= 1; q--) { const a = hc.order[q % hc.order.length], b = hc.order[(q - 1) % hc.order.length]; if (a !== b && 3 - a - b === cPl && q <= r - 2) { r2 = q; break; } }
+  if (r2 < 0) return [];
+  const idx = (round) => { const mp = new Map(); for (const h of mOf(round)) mp.set(h.check, h.m); return mp; };
+  const m1 = idx(r), m0 = idx(r - 1), p1 = idx(r2), p0 = idx(r2 - 1);
+  for (const h of hc.hexes) if (h.c === cPl) {
+    const recs = [];
+    for (const e of h.edges) { for (const mp of [m1, m0, p1, p0]) if (mp.has(e)) recs.push(mp.get(e)); }
+    out.push({ hex: h.id, round: r, prev: r2, recs: recs.sort((a, b) => a - b) });
+  }
+  return out;
+};
+/* is a set of records a true detector? (member of the GF(2) span of the engine's deterministic record sets) */
+QE.isDetector = function (R, recs) {
+  const M = R.tab.nmeas, rows = R.dets.map(d => { const v = new Uint32Array((M + 31) >>> 5); d.recs.forEach(m => { if (m >= 0) QE.flipb(v, m); }); return v; });
+  const r0 = QE.rref(rows, M).rank; const v = new Uint32Array((M + 31) >>> 5); recs.forEach(m => QE.flipb(v, m));
+  const t = rows.slice(0, r0); t.push(v); return QE.rref(t, M).rank === r0;
+};
+/* CSS honeycomb (Floquet colour code): same lattice and edge colouring, but every edge is measured as XX or ZZ:
+   schedule rXX, gZZ, bXX, rZZ, gXX, bZZ (period 6).  [Kesselring et al.; Bombin et al. 2303.08829 Sec. on Floquet; Stairway paper Sec. III C: "6 sub-steps"] */
+QE.cssHoneycombCode = function (La, Lb) {
+  const hc = QE.honeycomb(La, Lb); const checks = [];
+  for (const P of ['X', 'Z']) for (const e of hc.edges) checks.push({ q: e.q, c: e.c, P, edge: e.id, sp: [[e.q[0], P], [e.q[1], P]], id: checks.length });
+  hc.kind = 'csshoneycomb'; hc.checks = checks; const E = hc.edges.length;
+  const pick = (c, P) => checks.filter(k => k.c === c && k.P === P).map(k => k.id);
+  hc.schedule = [pick(0, 'X'), pick(1, 'Z'), pick(2, 'X'), pick(0, 'Z'), pick(1, 'X'), pick(2, 'Z')];
+  hc.schedLabel = [[0, 'X'], [1, 'Z'], [2, 'X'], [0, 'Z'], [1, 'X'], [2, 'Z']];
+  return hc;
+};
+
+/* ================= BIVARIATE BICYCLE codes (Bravyi et al. 2308.07915) =================
+   Qubits: L block q(L,i,j)= i*m+j, R block = l*m + i*m+j, i in Z_l (x), j in Z_m (y).
+   A, B: lists of monomials [a,b] = x^a y^b.  H_X = [A|B], H_Z = [B^T|A^T]   (paper Eq. (1)) */
+QE.bb = function (l, m, Aterms, Bterms) {
+  const N = l * m, n = 2 * N, mod = (x, k) => ((x % k) + k) % k, idx = (i, j) => mod(i, l) * m + mod(j, m);
+  const hx = [], hz = [];
+  for (let i = 0; i < l; i++) for (let j = 0; j < m; j++) {
+    // row (i,j) of a monomial matrix x^a y^b has a 1 in column (i+a, j+b)
+    const rx = [], rz = [];
+    for (const [a, b] of Aterms) rx.push(idx(i + a, j + b));
+    for (const [a, b] of Bterms) rx.push(N + idx(i + a, j + b));
+    for (const [a, b] of Bterms) rz.push(idx(i - a, j - b));          // B^T
+    for (const [a, b] of Aterms) rz.push(N + idx(i - a, j - b));      // A^T
+    hx.push(rx); hz.push(rz);
+  }
+  const HX = QE.fromRows(hx, n), HZ = QE.fromRows(hz, n);
+  // commutation: every X check overlaps every Z check on an even number of qubits
+  let commute = true;
+  for (let a = 0; a < N && commute; a++) for (let b = 0; b < N; b++) { let s = 0; for (let k = 0; k < HX[a].length; k++) s += popc(HX[a][k] & HZ[b][k]); if (s & 1) { commute = false; break; } }
+  const rX = QE.rank(HX, n), rZ = QE.rank(HZ, n);
+  const wX = Math.max(...HX.map(r => r.reduce((s, w) => s + popc(w), 0)));
+  return { l, m, n, N, hx, hz, HX, HZ, rankX: rX, rankZ: rZ, k: n - rX - rZ, commute, weight: wX, A: Aterms, B: Bterms };
+};
+/* CSS distance upper bound by random information-set style search (cheap, for small codes only):
+   returns the minimum weight found among X-type logicals (elements of ker HZ not in rowspace HX) */
+QE.cssDistX = function (HZ, HX, n, tries, rng) {
+  rng = rng || Math.random; let best = Infinity;
+  const base = HX.map(r => r.slice()); const r0 = QE.rref(base, n).rank; const hxr = base.slice(0, r0);
+  const W = HZ[0].length;
+  const inRow = v => { const t = hxr.map(r => r.slice()); t.push(v.slice()); return QE.rref(t, n).rank === r0; };
+  for (let it = 0; it < tries; it++) {
+    const perm = Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = perm[i]; perm[i] = perm[j]; perm[j] = t; }
+    const c = HZ.map(r => r.slice()); const { rank, pivots } = QE.rref(c, n, perm);
+    const isP = new Uint8Array(n); pivots.forEach(p => isP[p] = 1);
+    for (let f = 0; f < n; f++) if (!isP[f]) {
+      const v = new Uint32Array(W); QE.setb(v, f); let w = 1;
+      for (let i = 0; i < rank; i++) if (QE.getb(c[i], f)) { QE.setb(v, pivots[i]); w++; }
+      if (w < best && !inRow(v)) best = w;
+    }
+  }
+  return best;
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = QE; else root.QE = QE;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* ===== self-tests: every number is either computed here or quoted from a paper (said in the name) ===== */
+(function (root) {
+'use strict';
+const QE = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.QE;
+const T = [];
+const add = (name, fn, heavy) => T.push({ name, fn, heavy: !!heavy });
+
+add('Pauli: XX,ZZ על אותו זוג מתחלפים; XX(0,1),ZZ(1,2) לא', () => {
+  const n = 3, a = QE.dense(QE.P('X0 X1'), n), b = QE.dense(QE.P('Z0 Z1'), n), c = QE.dense(QE.P('Z1 Z2'), n);
+  return QE.commute(a, b) && !QE.commute(a, c);
+});
+add('מדידה: XX ואז ZZ על זוג → מצב Bell (rank 2, k=0); מדידת Z0 מוחקת את XX', () => {
+  const t = new QE.Tab(2); t.measure(QE.P('X0 X1')); const r2 = t.measure(QE.P('Z0 Z1'));
+  const a = t.analyse(); if (a.rank !== 2 || a.k !== 0 || r2.det) return false;
+  if (!t.measure(QE.P('X0 X1')).det) return false;
+  if (t.measure(QE.P('Z0')).det) return false;
+  return !QE.inGroup(QE.dense(QE.P('X0 X1'), 2), t.analyse().isg, 2);
+});
+add('סימנים: XX·ZZ = −YY (מדידת YY אחרי XX,ZZ דטרמיניסטית עם הסימן הנכון)', () => {
+  for (let s = 0; s < 20; s++) { const t = new QE.Tab(2, { rng: QE.rng(s) }); const a = t.measure(QE.P('X0 X1')).out, b = t.measure(QE.P('Z0 Z1')).out, c = t.measure(QE.P('Y0 Y1')); if (!c.det || c.out !== (a ^ b ^ 1)) return false; }
+  return true;
+});
+add('משושה בודד: 3×XX ואז 3×YY ⇒ ZZZZZZ ב-ISG (אף מדידה לא דטרמיניסטית); בסיבוב השני המדידה האחרונה דטרמיניסטית = גלאי של 6 תוצאות', () => {
+  const t = new QE.Tab(6, { rec: true }); const e = i => [[i, 'XY'[i % 2]], [(i + 1) % 6, 'XY'[i % 2]]];
+  let anyDet = false; for (const i of [0, 2, 4, 1, 3, 5]) anyDet = anyDet || t.measure(e(i)).det;
+  const z6 = QE.dense(QE.P('Z0 Z1 Z2 Z3 Z4 Z5'), 6); if (anyDet || !QE.inGroup(z6, t.analyse().isg, 6)) return false;
+  t.measure(e(0)); t.measure(e(2)); const last = t.measure(e(4));
+  return last.det && last.recs.size === 6 && !last.fired;
+});
+add('Honeycomb 6×3: כל פלקטה = מכפלת 6 קשתות ומתחלפת עם כל check', () => {
+  const hc = QE.honeycombCode(6, 3), n = hc.n;
+  for (const h of hc.hexes) { const d = QE.dense(h.sp, n); if (h.edges.length !== 6) return false; if (QE.weight(QE.mul(QE.prod(h.edges.map(i => hc.edges[i].sp), n), d)) !== 0) return false; for (const e of hc.edges) if (!QE.commute(d, QE.dense(e.sp, n))) return false; }
+  return true;
+});
+add('Honeycomb על טורוס: מסבב 3 והלאה k=2, rank(ISG)=2·n_p−2, ISG=⟨checks בצבע הנוכחי, כל הפלקטות⟩ [Hastings–Haah §1.3]', () => {
+  for (const [La, Lb] of [[3, 3], [6, 3]]) {
+    const hc = QE.honeycombCode(La, Lb), n = hc.n, R = new QE.Runner(hc, { rec: false, signs: false });
+    for (let r = 0; r < 7; r++) { R.step(); if (r >= 3) { const a = R.tab.analyse(); if (a.k !== 2 || a.rank !== 2 * hc.hexes.length - 2) return false;
+      const gens = hc.byColor[r % 3].map(i => QE.dense(hc.edges[i].sp, n)).concat(hc.hexes.map(h => QE.dense(h.sp, n)));
+      if (QE.groupRank(gens, n) !== a.rank || QE.groupRank(gens.concat(a.isg), n) !== a.rank) return false; } }
+  }
+  return true;
+});
+add('Honeycomb: לוגי "פנימי" (מכפלת checks על מעגל לא־כוויץ) מתחלף עם כל check ואינו ב-ISG [Hastings–Haah §1.4]', () => {
+  const hc = QE.honeycombCode(6, 3), n = hc.n, R = new QE.Runner(hc, { rec: false, signs: false }); for (let r = 0; r < 6; r++) R.step();
+  const a = R.tab.analyse();
+  for (const d of [0, 1]) { const L = QE.prod(QE.honeycombCycle(hc, d, 0).map(i => hc.edges[i].sp), n); if (!hc.edges.every(e => QE.commute(L, QE.dense(e.sp, n))) || QE.inGroup(L, a.isg, n)) return false; }
+  return a.logicals.length === 4;
+});
+add('Honeycomb: גלאי = 12 תוצאות (פלקטה עכשיו × לפני 3 סבבים) [Gidney et al. Fig. 1]; שגיאת X אחרי סבב כחול/אדום מדליקה בדיוק את 2 הפלקטות שאינן X; אחרי סבב ירוק — גם את הפלקטה האדומה פעמיים', () => {
+  for (const pre of [9, 8]) {
+    const hc = QE.honeycombCode(6, 3), R = new QE.Runner(hc, { rng: QE.rng(7) });
+    for (let r = 0; r < pre; r++) { R.step(); const sd = QE.honeycombDetectors(R); if (r >= 4 && (sd.length !== 6 || !sd.every(d => d.recs.length === 12 && QE.isDetector(R, d.recs) && !R.parity(d.recs)))) return false; }
+    R.error([[5, 'X']]); const fired = [];
+    for (let r = 0; r < 7; r++) { R.step(); for (const d of QE.honeycombDetectors(R)) if (R.parity(d.recs)) fired.push(d.hex); }
+    const hx = hc.hexes.filter(h => h.q.includes(5)), want = hx.filter(h => h.c !== 0).map(h => h.id);
+    if (pre === 8) { const red = hx.find(h => h.c === 0).id; want.push(red, red); }
+    if (fired.slice().sort().join() !== want.sort().join()) return false;
+  }
+  return true;
+});
+add('רק שני צבעים (r,g,r,g…): rank=2n/3, נשארים n/3 קיוביטים "לוגיים" עם אופרטור לוגי במשקל 2 ⇒ אין הגנה', () => {
+  const hc = QE.honeycombCode(6, 3, [0, 1]), n = hc.n, R = new QE.Runner(hc, { rec: false, signs: false }); for (let r = 0; r < 8; r++) R.step();
+  const a = R.tab.analyse(); return a.rank === 2 * n / 3 && a.k === n / 3 && Math.min(...a.logicals.map(QE.weight)) === 2;
+});
+add('CSS honeycomb (rXX,gZZ,bXX,rZZ,gXX,bZZ): k=2; גלאי = 6 תוצאות [Bombin et al. Fig. 9]', () => {
+  const cs = QE.cssHoneycombCode(6, 3), R = new QE.Runner(cs, { rng: QE.rng(3) });
+  for (let r = 0; r < 12; r++) { R.step(); if (r >= 4) { if (R.tab.analyse().k !== 2) return false; const dd = R.dets.filter(d => d.round === r); if (dd.length !== 6 || Math.min(...dd.map(d => d.recs.length)) !== 6) return false; } }
+  return true;
+});
+add('BB gross code: ℓ=12,m=6, A=x³+y+y², B=y³+x+x² ⇒ n=144, k=12 (rank GF(2)), checks מתחלפים, משקל 6 [Bravyi et al. Table 3]; d=12 מצוטט מהמאמר', () => {
+  const g = QE.bb(12, 6, [[3, 0], [0, 1], [0, 2]], [[0, 3], [1, 0], [2, 0]]); return g.n === 144 && g.k === 12 && g.commute && g.weight === 6;
+});
+function stairTest(key) { return () => {
+  const c = QE.STAIR.codes[key], code = QE.stairway(c.Lam, 32);
+  const f = s => s.map(x => x.map(o => o[0] + Math.min(o[1], o[2]) + '-' + Math.max(o[1], o[2])).sort().join('|')).join('//');
+  for (let T = 0; T < 8; T++) if (f(code.steps[T]) !== f(code.steps[T + 8])) return false;
+  const tab = new QE.Tab(code.n, { signs: false }); QE.runStairway(code, tab, 0, 16); const k1 = tab.analyse().k; QE.runStairway(code, tab, 16, 24);
+  return code.n === c.nkd[0] && k1 === c.nkd[1] && tab.analyse().k === c.nkd[1];
+}; }
+add('Stairway [[192,16,4]]: Λ′ מ-Table II + לוח המדידות של Fig. 6 ⇒ n=192, מחזור 8 צעדים, k=16 [Jacoby–Retzker–Pastawski Table I]', stairTest('192'));
+add('Stairway [[288,14,·]]: n=288, k=14 [Table I, II]', stairTest('288'), true);
+add('Stairway [[576,14,·]]: n=576, k=14 [Table I, II]', stairTest('576'), true);
+
+QE.tests = T;
+/* run sequentially (async-friendly). log(name, ok, ms) */
+QE.runTests = function (log, heavy, done) {
+  let i = 0; const next = () => {
+    if (i >= T.length) { if (done) done(); return; }
+    const t = T[i++]; if (t.heavy && !heavy) { log(t.name, null, 0); return setTimeout(next, 0); }
+    const t0 = Date.now(); let ok = false; try { ok = !!t.fn(); } catch (e) { ok = false; if (typeof console !== 'undefined') console.log('[test] EXC ' + e.message); }
+    log(t.name, ok, Date.now() - t0); setTimeout(next, 0);
+  }; next();
+};
+if (typeof module !== 'undefined' && module.exports && require.main === module) {
+  QE.runTests((n, ok, ms) => console.log('[test] ' + n + ' ' + (ok === null ? 'SKIP' : ok ? 'OK' : 'FAIL') + ' (' + ms + 'ms)'), process.argv.includes('--heavy'));
+}
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* ===== UI core ===== */
+(function () {
+'use strict';
+const UI = window.UI = {};
+const SVGNS = 'http://www.w3.org/2000/svg';
+UI.COL = { X: '#ff5d6c', Y: '#3ddc97', Z: '#5aa9ff' }; UI.CCOL = ['#ff5d6c', '#3ddc97', '#5aa9ff']; UI.CNAME = ['אדום', 'ירוק', 'כחול'];
+const h = UI.h = function (tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  if (attrs) for (const k in attrs) { const v = attrs[k]; if (v == null || v === false) continue; if (k === 'html') e.innerHTML = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else e.setAttribute(k, v); }
+  for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(c));
+  return e;
+};
+const s = UI.s = function (tag, attrs, ...kids) {
+  const e = document.createElementNS(SVGNS, tag);
+  if (attrs) for (const k in attrs) { const v = attrs[k]; if (v == null) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'text') e.textContent = v; else e.setAttribute(k, v); }
+  for (const c of kids.flat()) if (c != null) e.append(c);
+  return e;
+};
+UI.P = p => `<span class="mono ${p[0]}">${p}</span>`;
+/* ---- save ---- */
+const KEY = 'floquet-dance';
+UI.save = (function () { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
+if (!UI.save.stars) UI.save.stars = {};
+UI.store = () => { try { localStorage.setItem(KEY, JSON.stringify(UI.save)); } catch (e) { } };
+UI.setStars = (id, n) => { if ((UI.save.stars[id] || 0) < n) { UI.save.stars[id] = n; UI.store(); UI.beep('win'); } const el = document.querySelector('.top .stars'); if (el) el.innerHTML = UI.starHtml(UI.save.stars[id] || 0); };
+UI.starHtml = n => [0, 1, 2].map(i => `<span class="${i < n ? 'on' : 'off'}">★</span>`).join('');
+/* ---- sound ---- */
+let actx = null; UI.mute = !!UI.save.mute;
+UI.beep = function (kind) {
+  if (UI.mute) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const seq = { X: [[392, .07]], Y: [[494, .07]], Z: [[587, .07]], tick: [[880, .03]], det: [[180, .12], [140, .16]], ok: [[660, .08], [880, .12]], bad: [[200, .2]], win: [[523, .09], [659, .09], [784, .16]] }[kind] || [[440, .05]];
+    let t = actx.currentTime;
+    for (const [f, d] of seq) { const o = actx.createOscillator(), g = actx.createGain(); o.type = kind === 'det' || kind === 'bad' ? 'sawtooth' : 'sine'; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.12, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + d + .02); t += d; }
+  } catch (e) { }
+};
+/* ---- timers that die with the page ---- */
+let timers = []; UI.later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; }; UI.every = (fn, ms) => { const t = setInterval(fn, ms); timers.push(t); return t; };
+UI.clearTimers = () => { timers.forEach(t => { clearTimeout(t); clearInterval(t); }); timers = []; };
+/* ---- levels registry ---- */
+UI.LEVELS = [];
+UI.addLevel = L => UI.LEVELS.push(L);
+/* ---- level frame ---- */
+UI.frame = function (L) {
+  const app = document.getElementById('app'); app.innerHTML = '';
+  const top = h('div', { class: 'top' }, h('a', { class: 'back', href: '#', title: 'חזרה' }, '→'), h('div', { class: 'ttl' }, (L.num ? L.num + ' · ' : '') + L.title), h('div', { class: 'stars', html: L.id ? UI.starHtml(UI.save.stars[L.id] || 0) : '' }));
+  app.append(top);
+  const F = { el: app, L };
+  F.card = (html, cls) => { const c = h('div', { class: 'card ' + (cls || ''), html }); app.append(c); return c; };
+  F.stage = () => { const c = h('div', { class: 'stage' }); app.append(c); return c; };
+  F.row = (...k) => { const c = h('div', { class: 'row' }, ...k); app.append(c); return c; };
+  F.msg = () => { const c = h('div', { class: 'msg' }); app.append(c); c.say = (t, cls) => { c.className = 'msg ' + (cls || ''); c.innerHTML = t || ''; }; return c; };
+  F.why = (html) => { const c = h('details', { class: 'why' }, h('summary', null, 'למה זה עובד?'), h('div', { html })); app.append(c); return c; };
+  F.steps = (list) => { const c = h('div', { class: 'steps' }); app.append(c); let cur = 0; const draw = () => { c.innerHTML = ''; list.forEach((t, i) => c.append(h('div', { class: 'st ' + (i < cur ? 'done' : i === cur ? 'cur' : '') }, h('span', { class: 'bx' }, i < cur ? '✓' : i === cur ? '▸' : '·'), h('span', { html: t })))); }; draw(); c.set = n => { if (n > cur) { cur = n; draw(); UI.beep('ok'); } }; c.get = () => cur; return c; };
+  F.stars = n => UI.setStars(L.id, n);
+  F.next = () => { const i = UI.LEVELS.indexOf(L), N = UI.LEVELS[i + 1]; if (N && N.mount) app.append(h('div', { class: 'row' }, h('a', { class: 'btn', href: '#' + N.id, style: 'text-decoration:none' }, 'לשלב הבא: ' + N.title + ' ←'))); };
+  return F;
+};
+/* ---- home ---- */
+UI.home = function () {
+  const app = document.getElementById('app'); app.innerHTML = '';
+  app.append(h('div', { class: 'hero' }, h('div', { class: 'logo' }, 'ריקוד Floquet'), h('div', { class: 'sub' }, 'קודים שנוצרים מתוך סדר המדידות — מ-honeycomb ועד Stairway')));
+  const g = h('div', { class: 'grid' });
+  UI.LEVELS.forEach(L => {
+    const t = h(L.mount ? 'a' : 'div', { class: 'tile' + (L.mount ? '' : ' soon'), href: L.mount ? '#' + L.id : null }, h('div', { class: 'stars', html: L.mount ? UI.starHtml(UI.save.stars[L.id] || 0) : '' }), h('div', { class: 'num' }, 'שלב ' + L.num + (L.mount ? '' : ' · בקרוב')), h('div', { class: 'ttl' }, L.title), h('div', { class: 'aha', html: L.aha }));
+    g.append(t);
+  });
+  app.append(g);
+  const mb = h('button', { onclick: () => { UI.mute = !UI.mute; UI.save.mute = UI.mute; UI.store(); mb.textContent = UI.mute ? '🔇 צליל כבוי' : '🔊 צליל פועל'; } }, UI.mute ? '🔇 צליל כבוי' : '🔊 צליל פועל');
+  app.append(h('div', { class: 'row', style: 'margin-top:18px;justify-content:center' }, h('a', { class: 'btn', href: '#credits', style: 'text-decoration:none' }, '📚 לקריאה נוספת'), h('a', { class: 'btn', href: '#test', style: 'text-decoration:none' }, '🧪 בדיקות עצמיות'), mb));
+  app.append(h('div', { class: 'sub', style: 'text-align:center;font-size:13px;margin-top:10px', html: 'צבעים קבועים: ' + UI.P('X') + ' אדום · ' + UI.P('Y') + ' ירוק · ' + UI.P('Z') + ' כחול. כל מספר במשחק מחושב בדפדפן או מצוטט ממאמר.' }));
+};
+/* ---- test page ---- */
+UI.testPage = function (heavy) {
+  const F = UI.frame({ title: 'בדיקות עצמיות' });
+  F.card('המנוע מחשב הכול באלגברת stabilizers מעל GF(2). כל בדיקה משחזרת מספר ממאמר.' + (heavy ? '' : ' <a href="#test-full">להריץ גם את הכבדות</a>'));
+  const list = h('div', { class: 'testlist' }); F.el.append(list); let nOK = 0, nF = 0;
+  QE.runTests((name, ok, ms) => {
+    console.log('[test] ' + name + ' ' + (ok === null ? 'SKIP' : ok ? 'OK' : 'FAIL'));
+    if (ok === true) nOK++; if (ok === false) nF++;
+    list.append(h('div', { class: ok === null ? 'skip' : ok ? 'ok' : 'fail' }, (ok === null ? '– ' : ok ? '✓ ' : '✗ ') + name + (ok === null ? ' (כבדה, דולגה)' : ' · ' + ms + 'ms')));
+  }, heavy, () => { console.log('[test] DONE ok=' + nOK + ' fail=' + nF); list.append(h('div', { class: nF ? 'fail' : 'ok' }, 'סה"כ: ' + nOK + ' עברו, ' + nF + ' נכשלו')); });
+};
+/* ---- credits ---- */
+UI.REFS = [
+  ['M. B. Hastings, J. Haah', 'Dynamically Generated Logical Qubits', 'Quantum 5, 564 (2021)', '2107.02194', 'קוד ה-honeycomb, ה-ISG, לוגיים פנימיים וחיצוניים'],
+  ['C. Gidney, M. Newman, A. Fowler, M. Broughton', 'A Fault-Tolerant Honeycomb Memory', 'Quantum 5, 605 (2021)', '2108.10457', 'צבע=Pauli, גלאים, מודל הרעש EM3'],
+  ['A. Paetznick et al.', 'Performance of planar Floquet codes with Majorana-based qubits', 'PRX Quantum 4, 010310 (2023)', '2202.11829', 'קודי Floquet מישוריים'],
+  ['H. Bombin, D. Litinski, N. Nickerson, F. Pastawski, S. Roberts', 'Unifying flavors of fault tolerance with the ZX calculus', 'Quantum 8, 1379 (2024)', '2303.08829', 'קוד טורי ↔ CSS honeycomb דרך רשת ZX'],
+  ['O. Higgott, N. P. Breuckmann', 'Constructions and performance of hyperbolic and semi-hyperbolic Floquet codes', 'PRX Quantum 5, 040327 (2024)', '2308.03750', 'קודי Floquet היפרבוליים'],
+  ['S. Bravyi, A. W. Cross, J. M. Gambetta, D. Maslov, P. Rall, T. J. Yoder', 'High-threshold and low-overhead fault-tolerant quantum memory', 'Nature 627, 778 (2024)', '2308.07915', 'קודי bivariate bicycle וה-gross code'],
+  ['S. Jacoby, A. Retzker, F. Pastawski', 'Stairway Codes: Floquetifying Bivariate Bicycle Codes and Beyond', 'arXiv (2026)', '2603.00228', 'קודי Stairway']
+];
+UI.credits = function () {
+  const F = UI.frame({ title: 'לקריאה נוספת' });
+  F.card('המשחק נשען על המאמרים האלה. ליד כל טענה במשחק מצוין אם היא חושבה כאן או צוטטה.');
+  const ul = h('ul', { class: 'refs' });
+  for (const [a, t, j, id, what] of UI.REFS) ul.append(h('li', { html: `<span class="ltr">${a}, <i>${t}</i>, ${j}. <a href="https://arxiv.org/abs/${id}" target="_blank" rel="noopener">arXiv:${id}</a></span><br><span class="sub">${what}</span>` }));
+  F.el.append(h('div', { class: 'card' }, ul));
+};
+/* ---- router ---- */
+UI.route = function () {
+  UI.clearTimers();
+  const full = decodeURIComponent(location.hash.replace(/^#/, '')), id = full.split('~')[0], demo = full.split('~')[1];
+  window.scrollTo(0, 0);
+  if (id === 'test') return UI.testPage(false);
+  if (id === 'test-full') return UI.testPage(true);
+  if (id === 'credits') return UI.credits();
+  const L = UI.LEVELS.find(l => l.id === id && l.mount);
+  if (L) { try { UI.demo = {}; L.mount(UI.frame(L)); if (demo && UI.demo[demo]) UI.later(UI.demo[demo], 60); } catch (e) { console.error('level error ' + id + ': ' + e.message + '\n' + e.stack); } return; }
+  UI.home();
+};
+
+/* ===== HoneyView: SVG drawing of a honeycomb torus patch (with ghost copies at the seams) ===== */
+UI.HoneyView = class {
+  constructor(hc, opts) {
+    opts = opts || {}; this.hc = hc; const S = this.S = opts.scale || 60;
+    const offs = [0, 1, 2, 3, 4, 5].map(i => { const a = (30 + 60 * i) * Math.PI / 180, r = 1 / Math.sqrt(3); return [r * Math.cos(a), r * Math.sin(a)]; });
+    const key = (x, y) => Math.round(x * 100) + ',' + Math.round(y * 100);
+    const edgeOf = new Map(); hc.edges.forEach(e => { edgeOf.set(e.q[0] + '-' + e.q[1], e.id); edgeOf.set(e.q[1] + '-' + e.q[0], e.id); });
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    const gH = s('g'), gO = s('g'), gE = s('g'), gQ = s('g'), gT = s('g');
+    this.hexEls = hc.hexes.map(() => []); this.edgeEls = hc.edges.map(() => []); this.qEls = []; for (let i = 0; i < hc.n; i++) this.qEls.push([]);
+    this.hexC = []; this.edgeMid = hc.edges.map(() => []); this.qPos = []; for (let i = 0; i < hc.n; i++) this.qPos.push([]);
+    const seenE = new Set(), seenQ = new Set();
+    this.handlers = {};
+    for (const hx of hc.hexes) {
+      const cx = hx.center[0] * S, cy = -hx.center[1] * S; this.hexC[hx.id] = [cx, cy];
+      const pts = offs.map(o => [cx + o[0] * S, cy - o[1] * S]);
+      pts.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+      const poly = s('polygon', { points: pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '), fill: UI.CCOL[hx.c], 'fill-opacity': .05, stroke: 'none', onclick: () => this.fire('hex', hx.id) });
+      gH.append(poly); this.hexEls[hx.id].push(poly);
+      for (let i = 0; i < 6; i++) {
+        const a = pts[i], b = pts[(i + 1) % 6], qa = hx.q[i], qb = hx.q[(i + 1) % 6], eid = edgeOf.get(qa + '-' + qb);
+        const k = key((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        if (!seenE.has(k)) { seenE.add(k); const e = hc.edges[eid]; const ln = s('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: UI.CCOL[e.c], 'stroke-width': 3, 'stroke-opacity': .28, 'stroke-linecap': 'round' }); const hit = s('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: 'transparent', 'stroke-width': 16, onclick: () => this.fire('edge', eid) }); gE.append(ln, hit); this.edgeEls[eid].push(ln); this.edgeMid[eid].push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); }
+        const kq = key(a[0], a[1]);
+        if (!seenQ.has(kq)) { seenQ.add(kq); const real = Math.abs(hc.pos[qa][0] * S - a[0]) < 1 && Math.abs(-hc.pos[qa][1] * S - a[1]) < 1; const c = s('circle', { cx: a[0], cy: a[1], r: opts.qr || 5.5, fill: '#cfd6e4', 'fill-opacity': real ? 1 : .35, stroke: '#0a0d13', 'stroke-width': 1.5, onclick: () => this.fire('qubit', qa) }); const hitq = s('circle', { cx: a[0], cy: a[1], r: 13, fill: 'transparent', onclick: () => this.fire('qubit', qa) }); gQ.append(c, hitq); this.qEls[qa].push(c); this.qPos[qa].push(a); }
+      }
+    }
+    const pad = opts.pad == null ? 14 : opts.pad;
+    this.box = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad];
+    this.svg = s('svg', { viewBox: this.box.join(' ') }, gH, gO, gE, gQ, gT);
+    this.gO = gO; this.gT = gT;
+    // touch-friendly: a tap anywhere picks the nearest qubit (if a qubit handler is set)
+    this.svg.addEventListener('click', ev => { if (!this.handlers.qubit || ev.target.tagName === 'circle') return; const pt = this.svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const m = this.svg.getScreenCTM(); if (!m) return; const p = pt.matrixTransform(m.inverse()); let best = -1, bd = (0.33 * S) ** 2; this.qPos.forEach((arr, q) => arr.forEach(a => { const d = (a[0] - p.x) ** 2 + (a[1] - p.y) ** 2; if (d < bd) { bd = d; best = q; } })); if (best >= 0) { ev.stopPropagation(); this.fire('qubit', best); } }, true);
+  }
+  on(ev, fn) { this.handlers[ev] = fn; return this; }
+  fire(ev, id) { if (this.handlers[ev]) this.handlers[ev](id); }
+  hex(id, attrs) { for (const el of this.hexEls[id]) for (const k in attrs) el.setAttribute(k, attrs[k]); }
+  edge(id, attrs) { for (const el of this.edgeEls[id]) for (const k in attrs) el.setAttribute(k, attrs[k]); }
+  qubit(q, attrs) { for (const el of this.qEls[q]) for (const k in attrs) el.setAttribute(k, attrs[k]); }
+  pulseEdge(id) { for (const el of this.edgeEls[id]) { el.classList.remove('pulse'); void el.getBBox; el.classList.add('pulse'); } }
+  clearOverlay() { this.gO.innerHTML = ''; } clearText() { this.gT.innerHTML = ''; }
+  text(x, y, t, attrs) { const e = s('text', Object.assign({ x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 12, fill: '#fff', text: t }, attrs || {})); this.gT.append(e); return e; }
+  /* hexes sharing an edge (the two it separates) */
+  sides(eid) { const e = this.hc.edges[eid]; return this.hc.hexes.filter(hx => hx.q.includes(e.q[0]) && hx.q.includes(e.q[1])).map(hx => hx.id); }
+  /* embedded toric code superlattice after measuring colour c (Hastings–Haah Fig. 2): one effective qubit per c-edge,
+     super-edges join the centres of the two hexagons that the c-edge separates */
+  superlattice(c) {
+    this.clearOverlay(); const S = this.S, r = 1 / Math.sqrt(3);
+    for (const hx of this.hc.hexes) if (hx.c !== c) {
+      const [cx, cy] = this.hexC[hx.id];
+      for (let i = 0; i < 6; i++) { const eid = hx.edges.find(id => { const e = this.hc.edges[id]; return (e.q[0] === hx.q[i] && e.q[1] === hx.q[(i + 1) % 6]) || (e.q[1] === hx.q[i] && e.q[0] === hx.q[(i + 1) % 6]); }); if (this.hc.edges[eid].c !== c) continue;
+        const a = (60 + 60 * i) * Math.PI / 180, mx = cx + 0.5 * Math.cos(a) * S, my = cy - 0.5 * Math.sin(a) * S;
+        this.gO.append(s('line', { x1: cx, y1: cy, x2: mx, y2: my, stroke: '#fff', 'stroke-width': 1.6, 'stroke-dasharray': '4 4', 'stroke-opacity': .75 })); this.gO.append(s('circle', { cx: mx, cy: my, r: 4.5, fill: '#fff', 'fill-opacity': .9 })); }
+      this.gO.append(s('circle', { cx, cy, r: 3, fill: '#fff', 'fill-opacity': .6 }));
+    }
+  }
+};
+})();
+
+/* ===== Level 1: pairwise measurements on a single hexagon ===== */
+UI.addLevel({ id: 'l1', num: 1, title: 'מדידה זוגית', aha: 'מדידה שלא מתחלפת מוחקת ידע ישן — אבל מכפלות שורדות.', mount(F) {
+  const h = UI.h, s = UI.s;
+  F.card('שישה קיוביטים במעגל. קשת ' + UI.P('XX') + ' מודדת את הזוגיות ' + UI.P('X⊗X') + ' של שני קצותיה, קשת ' + UI.P('YY') + ' את ' + UI.P('Y⊗Y') + '.<br>לוחצים על קשת כדי למדוד. למטה: מה שידוע כרגע בוודאות (ה-<b>ISG</b>, חבורת המייצבים הרגעית).');
+  const steps = F.steps(['למדוד קשת אדומה ' + UI.P('XX') + '.', 'למדוד קשת ירוקה שכנה ' + UI.P('YY') + ' — ולראות מה קורה ל-' + UI.P('XX') + ' שנוגעת בה.', 'להדליק את ' + UI.P('ZZZZZZ') + ' (המשושה כולו) בלי למדוד אותו ישירות.', 'ללחוץ ⚡ (שגיאה נסתרת), למדוד שוב סבב ' + UI.P('XX') + ' וסבב ' + UI.P('YY') + ' — ולתפוס את השגיאה.']);
+  const st = F.stage(); const msg = F.msg();
+  const n = 6, R = 90, cx = 0, cy = 0;
+  const pos = i => { const a = (90 - 60 * i) * Math.PI / 180; return [cx + R * Math.cos(a), cy - R * Math.sin(a)]; };
+  const edges = [0, 1, 2, 3, 4, 5].map(i => ({ i, P: 'XY'[i % 2], sp: [[i, 'XY'[i % 2]], [(i + 1) % 6, 'XY'[i % 2]]] }));
+  const Z6 = QE.P('Z0 Z1 Z2 Z3 Z4 Z5');
+  let tab = new QE.Tab(n, { rec: true }), outs = new Array(6).fill(null), seq = [], vals = [], errPending = false, errUsed = false;
+  const svg = s('svg', { viewBox: '-150 -130 300 260', style: 'max-height:340px' });
+  const hexFill = s('polygon', { points: [0, 1, 2, 3, 4, 5].map(i => pos(i).join(',')).join(' '), fill: UI.COL.Z, 'fill-opacity': 0 });
+  const ctr = s('text', { x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 15, fill: UI.COL.Z, text: '' });
+  svg.append(hexFill, ctr);
+  const eEl = edges.map(e => { const a = pos(e.i), b = pos((e.i + 1) % 6); const ln = s('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: UI.COL[e.P], 'stroke-width': 6, 'stroke-opacity': .3, 'stroke-linecap': 'round' }); const hit = s('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: 'transparent', 'stroke-width': 30, style: 'cursor:pointer', onclick: () => meas([e.i]) }); const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; const t = s('text', { x: mx * 1.28, y: my * 1.28, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 13, fill: UI.COL[e.P], text: e.P + e.P }); svg.append(ln, t, hit); return { ln, t }; });
+  const qEl = [0, 1, 2, 3, 4, 5].map(i => { const p = pos(i); const c = s('circle', { cx: p[0], cy: p[1], r: 9, fill: '#cfd6e4', stroke: '#0a0d13', 'stroke-width': 2 }); svg.append(c); return c; });
+  st.append(svg);
+  const isgBox = h('div', { class: 'isg' }); const names = edges.map(e => e.P + e.P + '<sub>' + (e.i + 1) + ',' + ((e.i + 1) % 6 + 1) + '</sub>');
+  const gEls = edges.map((e, i) => h('span', { class: 'g ' + e.P, html: names[i] })); const gZ = h('span', { class: 'g Z', html: 'ZZZZZZ' });
+  gEls.forEach(g => isgBox.append(g)); isgBox.append(gZ);
+  F.el.append(h('div', { class: 'card' }, h('h3', null, 'ISG — מה ידוע כרגע'), isgBox, h('div', { class: 'sub', style: 'font-size:13px;margin-top:6px', html: 'היסטוריית ערך המשושה (מכפלת 6 התוצאות של סבב ' + UI.P('XX') + '+סבב ' + UI.P('YY') + '): <span id="l1vals" class="mono" dir="ltr"></span>' })));
+  const bX = h('button', { class: 'px', onclick: () => meas([0, 2, 4]) }, 'סבב XX'), bY = h('button', { class: 'py', onclick: () => meas([1, 3, 5]) }, 'סבב YY'), bE = h('button', { onclick: () => { if (steps.get() < 3) return; tab.error([[Math.floor(Math.random() * 6), 'X']]); errPending = true; errUsed = true; seq = []; msg.say('⚡ קרתה שגיאה על קיוביט כלשהו. שום דבר לא נראה… עד שמודדים.', ''); UI.beep('tick'); } }, '⚡ שגיאה'), bR = h('button', { onclick: reset }, 'איפוס');
+  F.row(bX, bY, bE, bR);
+  F.why('<p><b>כלל המדידה.</b> מודדים Pauli <span class="mono" dir="ltr">P</span>. כל מחולל של ה-ISG שלא מתחלף עם <span class="mono" dir="ltr">P</span> נזרק (אחרי שמכפילים את האחרים בו כדי שיתחלפו), ו-<span class="mono" dir="ltr">±P</span> נכנס במקומו עם סימן אקראי. אם <span class="mono" dir="ltr">P</span> כבר בחבורה — התוצאה ידועה מראש.</p><p><b>למה המשושה שורד.</b> <span class="mono" dir="ltr">XX·YY·XX·YY·XX·YY ∝ ZZZZZZ</span> (על כל קיוביט <span class="mono" dir="ltr">X·Y ∝ Z</span>), ו-<span class="mono" dir="ltr">ZZZZZZ</span> חופף כל קשת בשני קיוביטים, ולכן מתחלף עם כולן. מה שמתחלף עם כל המדידות לא נמחק לעולם: זהו ה<b>פלקטה</b>.</p><p><b>גלאי.</b> כל תוצאה בודדת אקראית, אבל מכפלת שש תוצאות עוקבות חייבת להיות שווה למכפלה הקודמת. שינוי = שגיאה. (נבדק ב-<a href="#test">בדיקות העצמיות</a>.)</p>');
+  F.next();
+  function reset() { tab = new QE.Tab(n, { rec: true }); outs.fill(null); seq = []; vals = []; errPending = false; draw(); msg.say(''); }
+  function meas(list) {
+    let kicked = false, anyRandom = false;
+    const before = inISG();
+    for (const i of list) { const r = tab.measure(edges[i].sp); outs[i] = r.out; if (!r.det) anyRandom = true; seq.push(i); eEl[i].ln.classList.remove('pulse'); void eEl[i].ln.getBoundingClientRect(); eEl[i].ln.classList.add('pulse'); }
+    UI.beep(edges[list[0]].P);
+    const after = inISG(); for (let i = 0; i < 6; i++) if (before[i] && !after[i]) kicked = true;
+    // clean double round? last 6 measurements = three of one type then three of the other
+    const l6 = seq.slice(-6);
+    if (l6.length === 6 && new Set(l6).size === 6 && new Set(l6.slice(0, 3).map(i => i % 2)).size === 1 && new Set(l6.slice(3).map(i => i % 2)).size === 1) {
+      const pk = tab.peek(Z6); if (pk.det) { const v = pk.out ? '−' : '+'; const prev = vals[vals.length - 1]; vals.push(v); seq = seq.slice(-3);
+        if (prev && prev !== v) { msg.say('🔔 הגלאי נדלק: ערך המשושה התהפך מ-' + prev + ' ל-' + v + '. שגיאה נתפסה!', 'ok'); UI.beep('det'); if (errUsed) { steps.set(4); F.stars(3); } errPending = false; }
+        else if (errUsed && errPending) { msg.say('הערך לא השתנה — השגיאה הזאת (' + 'X' + ' על קיוביט) לא… רגע, היא חייבת להתגלות. מודדים עוד סבב.', ''); }
+      } }
+    if (steps.get() === 0 && list.some(i => i % 2 === 0)) { steps.set(1); F.stars(1); msg.say('התוצאה אקראית (±1), אבל עכשיו היא ידועה: ' + UI.P('XX') + ' נכנס ל-ISG.', 'ok'); }
+    else if (steps.get() === 1 && kicked) { steps.set(2); msg.say(UI.P('YY') + ' ו-' + UI.P('XX') + ' חולקים קיוביט אחד ⇒ לא מתחלפים ⇒ ה-' + UI.P('XX') + ' השכן נמחק מה-ISG.', 'ok'); }
+    if (steps.get() === 2 && after[6]) { steps.set(3); F.stars(2); msg.say('אף אחד לא מדד ' + UI.P('ZZZZZZ') + ', ובכל זאת הוא ידוע: הוא מכפלת שש התוצאות. ומעכשיו שום מדידת קשת לא תמחק אותו.', 'ok'); }
+    draw();
+  }
+  function inISG() { const a = tab.analyse(); const r = edges.map(e => QE.inGroup(QE.dense(e.sp, n), a.isg, n)); r.push(QE.inGroup(QE.dense(Z6, n), a.isg, n)); return r; }
+  function draw() {
+    const g = inISG();
+    edges.forEach((e, i) => { eEl[i].ln.setAttribute('stroke-opacity', g[i] ? 1 : .25); eEl[i].t.textContent = e.P + e.P + (outs[i] == null ? '' : g[i] ? (outs[i] ? ' −' : ' +') : ''); gEls[i].className = 'g ' + e.P + (g[i] ? ' in' : ''); });
+    gZ.className = 'g Z' + (g[6] ? ' in' : ''); hexFill.setAttribute('fill-opacity', g[6] ? .22 : 0); ctr.textContent = g[6] ? 'ZZZZZZ' : '';
+    const v = document.getElementById('l1vals'); if (v) v.textContent = vals.join(' ');
+    bE.disabled = steps.get() < 3;
+  }
+  draw();
+  UI.demo.a = () => { meas([0]); meas([1]); };
+  UI.demo.b = () => { meas([0, 2, 4]); meas([1, 3, 5]); meas([0, 2, 4]); meas([1, 3, 5]); bE.click(); meas([0, 2, 4]); meas([1, 3, 5]); meas([0, 2, 4]); };
+} });
+
+/* ===== Level 2: the honeycomb code ===== */
+UI.addLevel({ id: 'l2', num: 2, title: 'ה-honeycomb', aha: 'אחרי כל סבב ה-ISG הוא קוד טורי על רשת־על — שזזה בכל סבב.', mount(F) {
+  const h = UI.h, s = UI.s, CN = UI.CNAME, PA = QE.PAULI;
+  F.card('רשת משושים על טורוס (הקצוות מודבקים; העיגולים החיוורים הם עותקים). כל קשת מחברת שני משושים בצבע שלה ומודדת ' + UI.P('XX') + ' / ' + UI.P('YY') + ' / ' + UI.P('ZZ') + '.<br>הלוח: <span class="X">אדום</span> → <span class="Y">ירוק</span> → <span class="Z">כחול</span> → … משושה מתמלא כשהפלקטה שלו נכנסת ל-ISG.');
+  const steps = F.steps(['להריץ סבבים עד ש-<span class="mono" dir="ltr">k = 2</span> (כל הפלקטות ידועות).', 'להדליק "רשת־על" ולהריץ עוד 3 סבבים: קוד טורי שזז.', 'ציד שגיאות: למצוא 3 שגיאות נסתרות לפי הגלאים.']);
+  const hc = QE.honeycombCode(6, 3), n = hc.n;
+  const st = F.stage(); const V = new UI.HoneyView(hc, { scale: 60 }); st.append(V.svg);
+  const chips = h('div', { class: 'row' }); F.el.append(chips);
+  const tl = h('div', { class: 'row', style: 'direction:ltr;justify-content:flex-end;gap:4px' }); F.el.append(tl);
+  const msg = F.msg();
+  let R, showSuper = false, superRounds = 0, hunt = null, found = 0, auto = null;
+  const bStep = h('button', { class: 'pri', onclick: () => step() }, 'סבב הבא ▸'), bAuto = h('button', { onclick: toggleAuto }, '▶ ניגון'), bSup = h('button', { onclick: () => { showSuper = !showSuper; bSup.classList.toggle('on', showSuper); superRounds = 0; draw(); } }, 'רשת־על'), bHunt = h('button', { onclick: startHunt }, '🎯 ציד שגיאות'), bReset = h('button', { onclick: reset }, 'איפוס');
+  F.row(bStep, bAuto, bSup, bHunt, bReset);
+  const pick = h('div', { class: 'row' }); F.el.append(pick);
+  F.why('<p><b>פלקטות.</b> מכפלת 6 הקשתות סביב משושה בצבע c היא <span class="mono" dir="ltr">P<sub>c</sub><sup>⊗6</sup></span>, והיא מתחלפת עם כל הקשתות. לכן אחרי שנלמדה (מכפלת תוצאות של שני סבבים עוקבים) היא נשארת לתמיד.</p><p><b>ספירה</b> (Hastings–Haah §1.3). על טורוס עם <span class="mono" dir="ltr">n<sub>p</sub></span> משושים יש <span class="mono" dir="ltr">n = 2n<sub>p</sub></span> קיוביטים. ה-ISG נוצר מ-<span class="mono" dir="ltr">n<sub>p</sub></span> קשתות בצבע הנוכחי ו-<span class="mono" dir="ltr">n<sub>p</sub></span> פלקטות, עם 2 תלויות ⇒ <span class="mono" dir="ltr">rank = 2n<sub>p</sub> − 2</span>, כלומר <span class="mono" dir="ltr">k = n − rank = 2</span>.</p><p><b>רשת־על</b> (Hastings–Haah Fig. 2). אחרי סבב בצבע c כל קשת c הופכת שני קיוביטים לקיוביט אפקטיבי אחד (נקודה לבנה). פלקטות בצבע c הן פלקטות של קוד טורי על רשת משושים גדולה; פלקטות בשני הצבעים האחרים הן קודקודיו (3 קיוביטים אפקטיביים כל אחד).</p><p><b>גלאי</b> (Gidney et al. Fig. 1). ערך פלקטה = מכפלת 6 תוצאות משני סבבים עוקבים; הגלאי משווה אותו לערך מלפני 3 סבבים — 12 תוצאות. שגיאת <span class="mono" dir="ltr">P</span> מתחלפת עם פלקטות בצבע של <span class="mono" dir="ltr">P</span> והופכת את שתי האחרות שנוגעות בקיוביט.</p>');
+  F.next();
+  function reset() { R = new QE.Runner(hc, {}); hunt = null; stopAuto(); msg.say(''); pick.innerHTML = ''; fired.clear(); draw(); }
+  const fired = new Map(); // hex id -> round fired
+  function plaqIn() { const a = R.tab.analyse(); return { a, inP: hc.hexes.map(hx => QE.inGroup(QE.dense(hx.sp, n), a.isg, n)) }; }
+  function draw() {
+    const { a, inP } = plaqIn(), c = R.round ? hc.order[(R.round - 1) % 3] : -1;
+    hc.hexes.forEach(hx => V.hex(hx.id, { 'fill-opacity': fired.has(hx.id) ? .85 : inP[hx.id] ? .3 : .04, stroke: fired.has(hx.id) ? '#fff' : 'none', 'stroke-width': 2 }));
+    hc.edges.forEach(e => V.edge(e.id, { 'stroke-opacity': e.c === c ? 1 : .22, 'stroke-width': e.c === c ? 5 : 3 }));
+    V.clearText(); for (const [id, r] of fired) V.text(V.hexC[id][0], V.hexC[id][1], '⚑' + r.join(','), { 'font-size': 13, fill: '#0b0e14', 'font-weight': 700 });
+    if (showSuper && c >= 0) V.superlattice(c); else V.clearOverlay();
+    chips.innerHTML = '';
+    chips.append(h('span', { class: 'chip', html: 'סבב <b>' + R.round + '</b>' }), h('span', { class: 'chip', html: c < 0 ? 'עוד לא נמדד דבר' : 'נמדד: <b style="color:' + UI.CCOL[c] + '">' + PA[c] + PA[c] + ' ' + CN[c] + '</b>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">n = ' + n + '</span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">rank(ISG) = <b>' + a.rank + '</b></span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">k = n − rank = <b>' + a.k + '</b></span>' }), h('span', { class: 'chip', html: 'פלקטות ידועות: <b>' + inP.filter(x => x).length + '/' + hc.hexes.length + '</b>' }));
+    tl.innerHTML = ''; const r0 = Math.max(0, R.round - 12);
+    for (let r = r0; r < R.round; r++) { const cc = hc.order[r % 3]; const nf = [...fired.values()].filter(x => x.includes(r)).length; tl.append(h('span', { class: 'chip', style: 'padding:2px 8px;border-color:' + UI.CCOL[cc] + ';color:' + UI.CCOL[cc] + (nf ? ';background:#fff;font-weight:800' : ''), title: 'סבב ' + r }, r + (nf ? '⚑' : ''))); }
+    return a;
+  }
+  function step(silent) {
+    R.step(); const c = hc.order[(R.round - 1) % 3]; if (!silent) UI.beep(PA[c]);
+    hc.byColor[c].forEach(id => V.pulseEdge(id));
+    let nf = 0; for (const d of QE.honeycombDetectors(R)) if (R.parity(d.recs)) { if (!fired.has(d.hex)) fired.set(d.hex, []); fired.get(d.hex).push(R.round - 1); nf++; }
+    if (nf && !silent) UI.later(() => UI.beep('det'), 120);
+    const a = draw();
+    if (steps.get() === 0 && a.k === 2) { steps.set(1); F.stars(1); msg.say('k = 2: שני קיוביטים לוגיים, בלי שאף מדידה "הגדירה" אותם. הם נולדו מהסדר.', 'ok'); }
+    if (showSuper) { superRounds++; if (steps.get() === 1 && superRounds >= 3) { steps.set(2); F.stars(Math.max(1, 1)); msg.say('שלוש רשתות־על, אחת לכל צבע. אותו מצב קוונטי, שלוש "תחפושות" של קוד טורי. עכשיו: 🎯 ציד שגיאות.', 'ok'); } }
+    if (hunt && hunt.wait > 0) { hunt.wait--; if (hunt.wait === 0) askGuess(); }
+    return nf;
+  }
+  function toggleAuto() { if (auto) stopAuto(); else { auto = UI.every(() => { if (hunt && hunt.wait === 0) return stopAuto(); step(); }, 650); bAuto.textContent = '⏸ עצירה'; } }
+  function stopAuto() { if (auto) clearInterval(auto); auto = null; bAuto.textContent = '▶ ניגון'; }
+  function startHunt() {
+    if (steps.get() < 2) steps.set(2);
+    R = new QE.Runner(hc, {}); fired.clear(); for (let i = 0; i < 6 + Math.floor(Math.random() * 3); i++) R.step();
+    hunt = { q: Math.floor(Math.random() * n), P: PA[Math.floor(Math.random() * 3)], t: R.round, wait: 5 };
+    R.error([[hunt.q, hunt.P]]); pick.innerHTML = ''; showSuper = false; bSup.classList.remove('on');
+    msg.say('⚡ שגיאת Pauli אחת על קיוביט אחד קרתה עכשיו (אחרי סבב ' + (R.round - 1) + '). מריצים 5 סבבים וצופים בגלאים ⚑.', ''); draw();
+    stopAuto(); toggleAuto();
+  }
+  function askGuess() {
+    stopAuto(); msg.say('איפה השגיאה ומה סוגה? ללחוץ על קיוביט, ואז לבחור ' + UI.P('X') + '/' + UI.P('Y') + '/' + UI.P('Z') + '.', '');
+    hunt.sel = null;
+  }
+  V.on('qubit', q => {
+    if (!hunt || hunt.wait > 0 || hunt.over) return;
+    if (hunt.sel != null) V.qubit(hunt.sel, { fill: '#cfd6e4', r: 5.5 });
+    hunt.sel = q; V.qubit(q, { fill: '#ffd166', r: 8 }); UI.beep('tick');
+    pick.innerHTML = ''; pick.append(h('span', { class: 'sub' }, 'סוג השגיאה:'), ...PA.map(P => h('button', { class: 'p' + P.toLowerCase(), onclick: () => guess(q, P) }, P)));
+  });
+  function equivalent(q, P) { // replay: actual fault x guessed fault at the same time must be harmless
+    const R2 = new QE.Runner(hc, { rec: false, signs: false }); for (let i = 0; i < hunt.t; i++) R2.step();
+    R2.error([[hunt.q, hunt.P]]); R2.error([[q, P]]);
+    for (let i = 0; i < 8; i++) { R2.step(); for (const d of QE.honeycombDetectors(R2)) if (R2.parity(d.recs)) return false; }
+    return R2.frameClean();
+  }
+  function guess(q, P) {
+    const exact = q === hunt.q && P === hunt.P, ok = exact || equivalent(q, P); hunt.over = true; pick.innerHTML = '';
+    V.qubit(hunt.q, { fill: UI.COL[hunt.P], r: 9 });
+    if (ok) { found++; UI.beep('ok'); msg.say((exact ? 'בדיוק! ' : 'נכון — שקול! ההבדל בין הניחוש לאמת הוא check שנמדד ממילא. ') + 'השגיאה: ' + UI.P(hunt.P) + ' אחרי סבב ' + (hunt.t - 1) + '. (' + found + '/3)', 'ok'); if (found >= 3) { steps.set(3); F.stars(3); } else F.stars(2); }
+    else { UI.beep('bad'); msg.say('לא. השגיאה הייתה ' + UI.P(hunt.P) + ' על הקיוביט הצבוע. רמז: שגיאת ' + UI.P(hunt.P) + ' לא הופכת פלקטות בצבע שלה; הקיוביט יושב על הקשת המשותפת לשני המשושים שנדלקו. (משושה שנדלק פעמיים: השגיאה נפלה באמצע החישוב שלו.)', 'bad'); }
+    pick.append(h('button', { class: 'pri', onclick: startHunt }, 'שגיאה חדשה'));
+  }
+  reset();
+  UI.demo.k2 = () => { for (let i = 0; i < 5; i++) step(true); };
+  UI.demo.sup = () => { for (let i = 0; i < 4; i++) step(true); bSup.click(); for (let i = 0; i < 3; i++) step(true); };
+  UI.demo.hunt = () => { startHunt(); stopAuto(); for (let i = 0; i < 5; i++) step(true); V.fire('qubit', hunt.q); };
+  UI.demo.hunt2 = () => { UI.demo.hunt(); const e = hc.edges.find(e => e.P === hunt.P && e.q.includes(hunt.q)); guess(e.q[0] === hunt.q ? e.q[1] : e.q[0], hunt.P); };
+} });
+
+/* placeholders for levels not built yet (shown as "בקרוב") */
+[['l3', 3, 'קיוביט לוגי דינמי', 'האופרטור הלוגי חייב "לרקוד" עם המדידות כדי לשרוד.'],
+ ['l4', 4, 'CSS honeycomb', 'אותה רשת, רק XX ו-ZZ: קוד טורי שסובב על צירו.'],
+ ['l5', 5, 'Floquet היפרבולי', 'אותו כלל על ריצוף היפרבולי: k גדל עם n.'],
+ ['l6', 6, 'קודי BB', 'שני פולינומים קובעים קוד סטטי עם קצב גבוה.'],
+ ['l7', 7, 'קודי Stairway', 'מסובבים את ציר הזמן — וקוד BB הופך ל-Floquet.'],
+ ['l8', 8, 'ארגז חול', 'לבחור קוד, להזריק שגיאות ולצפות בגלאים.']].forEach(([id, num, title, aha]) => { if (!UI.LEVELS.find(l => l.id === id)) UI.addLevel({ id, num, title, aha }); });
+UI.LEVELS.sort((a, b) => a.num - b.num);
+
+window.addEventListener('hashchange', UI.route);
+UI.route();
+</script>
+</body>
+</html>
