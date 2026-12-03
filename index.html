@@ -316,48 +316,63 @@ QE.STAIR = {
     '576': { nkd: [576, 14, 20], dTxt: '≤ 20', Lam: [[-3, 6, 0, 0, 0, 0, 0], [-6, 0, 12, 0, 0, 0, 0], [-4, 4, 5, -1, 0, 0, 0], [-1, 1, 2, 0, -1, 0, 0], [-3, 2, 5, 0, 0, -1, 0], [-5, 1, 10, 0, 0, 0, -1]] }
   }
 };
-/* Build a Stairway code from Lambda' (template form of Eq. 6: rows 0,1 axis-like in j1,j2; rows 2..5 have -1 in j3..j6).
-   Returns {n, d1, d2, steps: [T][sub] -> list of [P, qa, qb, cellKey, h], period: 8,
-            where qubits are worldline indices 0..n-1, schedule given for T in [0, Tmax) } */
-QE.stairway = function (Lam, Tmax) {
-  const S = QE.STAIR, t = S.t, d1 = Lam[0][1], d2 = Lam[1][2];
-  for (const p of Lam) { let s = 0; for (let i = 0; i < 7; i++) s += p[i] * t[i]; if (s !== 0) throw new Error('periodicity vector not orthogonal to t'); }
-  const mod = (a, b) => ((a % b) + b) % b;
-  function canon(l) { // -> [l0,l1,l2]
-    l = l.slice();
-    for (let c = 3; c <= 6; c++) { const f = l[c]; if (f) for (let i = 0; i < 7; i++) l[i] += f * Lam[c - 1][i]; }
-    let f = Math.floor(l[1] / d1); if (f) for (let i = 0; i < 7; i++) l[i] -= f * Lam[0][i];
-    f = Math.floor(l[2] / d2); if (f) for (let i = 0; i < 7; i++) l[i] -= f * Lam[1][i];
-    return [l[0], l[1], l[2]];
+/* The same recipe for the weight-4 case = toric code (Stairway paper Sec. III A: "w = 4 corresponds to the toric code and its
+   Floquetification [Bombin et al.]"; Sec. VI A 1: obtained from Fig. 6 by removing q1,q3,q4,q6).  Lattice Z^3 (j0;j1,j2), t=(2,1,1).
+   Toric code: Z check(l) = L(l) L(l+j1) R(l) R(l+j2);  X check(l) = L(l) L(l-j2) R(l) R(l-j1).
+   Z half-cell slots, in->out:  a0:-j1->tauL  a1:tauL->j2  a2:tauR->j1  a3:-j2->tauR ;  ZZ(a0,a1), ZZ(a2,a3), then XX(a1,a2)
+   X half-cell slots, in->out:  b0:tauL->j2  b1:-j1->tauL  b2:-j2->tauR  b3:tauR->j1 ;  ZZ(b1,b2), then XX(b0,b1), XX(b3,b2) */
+QE.STAIR4 = {
+  t: [2, 1, 1], w: 4,
+  Z: { out: [[0, 'X', 0], [2, 'Z', 3], [1, 'Z', 0], [0, 'X', 3]], inLeg: ['-j1', 'τL', 'τR', '-j2'], ops: [[['Z', 0, 1], ['Z', 2, 3]], [['X', 1, 2]]] },
+  X: { out: [[2, 'X', 2], [0, 'Z', 1], [0, 'Z', 2], [1, 'X', 1]], inLeg: ['τL', '-j1', '-j2', 'τR'], ops: [[['Z', 1, 2]], [['X', 0, 1], ['X', 3, 2]]] }
+};
+QE.STAIR.w = 8;
+/* integer row echelon form of the D x (D+1) matrix Lam on columns 1..D (zeros left of each pivot, positive pivots) */
+QE.intEchelon = function (Lam) {
+  const M = Lam.map(r => r.slice()), D = M.length; const piv = [];
+  for (let c = 1, r = 0; c <= D && r < D; c++) {
+    for (;;) { // gcd-eliminate column c among rows r..D-1
+      let best = -1; for (let i = r; i < D; i++) if (M[i][c] !== 0 && (best < 0 || Math.abs(M[i][c]) < Math.abs(M[best][c]))) best = i;
+      if (best < 0) break; const tmp = M[r]; M[r] = M[best]; M[best] = tmp; let done = true;
+      for (let i = r + 1; i < D; i++) if (M[i][c] !== 0) { const f = Math.trunc(M[i][c] / M[r][c]); for (let k = 0; k < M[i].length; k++) M[i][k] -= f * M[r][k]; if (M[i][c] !== 0) done = false; }
+      if (done) break;
+    }
+    if (M[r][c] === 0) throw new Error('Lambda\' not full rank on spatial columns');
+    if (M[r][c] < 0) for (let k = 0; k < M[r].length; k++) M[r][k] = -M[r][k];
+    piv.push(M[r][c]); r++;
   }
-  // qubit ids at time 0: half-cells with time 0
-  const id = new Map(); let n = 0; const pos = []; // pos[q] = {h, l:[l0,l1,l2], s}
+  return { M, piv };
+};
+/* Build a Stairway code from any Lambda' (D rows of length D+1, all orthogonal to t) with template S (QE.STAIR for w=8, QE.STAIR4 for w=4).
+   Returns {n, steps:[T][sub] -> list of [P, qa, qb, cellKey, h], period, pos, track:[T][q]->{h,l,s}}; qubits = worldline indices. */
+QE.stairway = function (Lam, Tmax, S) {
+  S = S || QE.STAIR; const t = S.t, D = t.length - 1, nslot = S.w;
+  for (const p of Lam) { let x = 0; for (let i = 0; i <= D; i++) x += p[i] * t[i]; if (x !== 0) throw new Error('periodicity vector not orthogonal to t'); }
+  const { M, piv } = QE.intEchelon(Lam);
+  function canon(l) { l = l.slice(); for (let r = 0; r < D; r++) { const c = r + 1, f = Math.floor(l[c] / piv[r]); if (f) for (let i = 0; i <= D; i++) l[i] -= f * M[r][i]; } return l; }
   function cellsAt(h, T) { // canonical cells of half-cell type h at time T
-    const out = [], TT = h === 'Z' ? T : T - 1;
-    for (let a = 0; a < d1; a++) for (let b = 0; b < d2; b++) { const r = TT - a - b; if (mod(r, 2) === 0) out.push([r / 2, a, b]); }
+    const out = [], TT = h === 'Z' ? T : T - 1, idx = new Array(D).fill(0);
+    for (;;) { let sum = 0; for (let i = 0; i < D; i++) sum += idx[i] * t[i + 1]; const r = TT - sum; if ((((r % t[0]) + t[0]) % t[0]) === 0) out.push([r / t[0]].concat(idx));
+      let k = D - 1; while (k >= 0 && ++idx[k] >= piv[k]) { idx[k] = 0; k--; } if (k < 0) break; }
     return out;
   }
-  for (const h of ['Z', 'X']) for (const l of cellsAt(h, 0)) for (let s = 0; s < 8; s++) { id.set(h + l.join(',') + ':' + s, n); pos.push({ h, l, s }); n++; }
-  const steps = [];
+  let n = 0; const pos = [];
+  for (const h of ['Z', 'X']) for (const l of cellsAt(h, 0)) for (let sl = 0; sl < nslot; sl++) { pos.push({ h, l, s: sl }); n++; }
+  const steps = [], track = [];
   let cur = pos.map(p => ({ h: p.h, l: p.l.slice(), s: p.s }));
   for (let T = 0; T < Tmax; T++) {
-    // group qubits by half-cell
+    track.push(cur);
     const cells = new Map();
-    cur.forEach((p, q) => { const key = p.h + p.l.join(','); if (!cells.has(key)) cells.set(key, { h: p.h, l: p.l, q: new Array(8).fill(-1) }); cells.get(key).q[p.s] = q; });
-    const sub = [[], [], []];
+    cur.forEach((p, q) => { const key = p.h + p.l.join(','); if (!cells.has(key)) cells.set(key, { h: p.h, l: p.l, q: new Array(nslot).fill(-1) }); cells.get(key).q[p.s] = q; });
+    const sub = S.Z.ops.map(() => []);
     for (const [key, c] of cells) {
       if (c.q.indexOf(-1) >= 0) throw new Error('half-cell not full at T=' + T + ' ' + key);
       S[c.h].ops.forEach((ops, si) => ops.forEach(([P, a, b]) => sub[si].push([P, c.q[a], c.q[b], key, c.h])));
     }
     steps.push(sub);
-    // move
-    cur = cur.map(p => {
-      const [dj, nh, ns] = S[p.h].out[p.s]; const l7 = [p.l[0], p.l[1], p.l[2], 0, 0, 0, 0];
-      if (dj === 0) { if (p.h === 'X') l7[0] += 1; } else l7[dj] += 1;
-      return { h: nh, l: canon(l7), s: ns };
-    });
+    cur = cur.map(p => { const [dj, nh, ns] = S[p.h].out[p.s]; const l = p.l.slice(); if (dj === 0) { if (p.h === 'X') l[0] += 1; } else l[dj] += 1; return { h: nh, l: canon(l), s: ns }; });
   }
-  return { n, d1, d2, steps, period: 8, pos, cellsAt, canon };
+  return { n, steps, period: nslot, pos, track, cellsAt, canon, piv, S };
 };
 /* run a pairwise-measurement schedule on a tableau; returns tab */
 QE.runStairway = function (code, tab, T0, T1) {
@@ -643,6 +658,26 @@ add('CSS honeycomb (rXX,gZZ,bXX,rZZ,gXX,bZZ): k=2; גלאי = 6 תוצאות [Bo
 });
 add('BB gross code: ℓ=12,m=6, A=x³+y+y², B=y³+x+x² ⇒ n=144, k=12 (rank GF(2)), checks מתחלפים, משקל 6 [Bravyi et al. Table 3]; d=12 מצוטט מהמאמר', () => {
   const g = QE.bb(12, 6, [[3, 0], [0, 1], [0, 2]], [[0, 3], [1, 0], [2, 0]]); return g.n === 144 && g.k === 12 && g.commute && g.weight === 6;
+});
+/* per-qubit analysis of a stairway schedule over one period: returns {n,k,measPerQubit,partners,alternating,cyc3,slotsConsistent} */
+QE.stairStats = function (Lam, S) {
+  const per = S.w, code = QE.stairway(Lam, 4 * per, S), n = code.n, seq = Array.from({ length: n }, () => []), meas = [];
+  for (let T = per; T < 2 * per; T++) for (const sub of code.steps[T]) for (const [P, a, b] of sub) { meas.push([P, a, b]); seq[a].push(meas.length - 1); seq[b].push(meas.length - 1); }
+  const other = (m, q) => meas[m][1] === q ? meas[m][2] : meas[m][1];
+  const partners = seq.map((s, q) => new Set(s.map(m => other(m, q))).size), L = seq[0].length;
+  const alternating = seq.every(s => s.every((m, i) => meas[m][0] !== meas[s[(i + 1) % s.length]][0]));
+  const cyc3 = seq.every((s, q) => { const p = s.map(m => other(m, q)); return p.length === 6 && p[0] === p[3] && p[1] === p[4] && p[2] === p[5]; });
+  const phi = new Array(n).fill(null), sig = new Array(meas.length).fill(null); let ok = true; phi[0] = 0; const st = [0];
+  while (st.length) { const q = st.pop(); seq[q].forEach((m, i) => { const v = (i + phi[q]) % L; if (sig[m] == null) { sig[m] = v; const o = other(m, q), ph = (((v - seq[o].indexOf(m)) % L) + L) % L; if (phi[o] == null) { phi[o] = ph; st.push(o); } else if (phi[o] !== ph) ok = false; } else if (sig[m] !== v) ok = false; }); }
+  const tab = new QE.Tab(n, { signs: false }); QE.runStairway(code, tab, 0, 3 * per);
+  return { n, k: tab.analyse().k, measPerQubit: [...new Set(seq.map(s => s.length))], partners: [...new Set(partners)], alternating, cyc3, slotsConsistent: ok && phi.every(x => x != null) };
+};
+add('הקוד הטורי (w=4) באותו מתכון Stairway ⇒ CSS honeycomb: n=24, k=2, מחזור 4 צעדים; כל קיוביט: 6 מדידות ZZ,XX,ZZ,XX,ZZ,XX מול 3 שכנים במחזוריות, עם תיוג גלובלי עקבי של 6 סבבים [Bombin et al. Fig. 9; Stairway §III A, §VI A 1]', () => {
+  const s = QE.stairStats([[-3, 6, 0], [-3, 5, 1]], QE.STAIR4);
+  return s.n === 24 && s.k === 2 && s.measPerQubit.join() === '6' && s.partners.join() === '3' && s.alternating && s.cyc3 && s.slotsConsistent;
+});
+add('Stairway [[192,16,4]]: כל קיוביט נמדד מול קבוצה קבועה של 10 קיוביטים [Stairway §III C]', () => {
+  const s = QE.stairStats(QE.STAIR.codes['192'].Lam, QE.STAIR); return s.partners.join() === '10' && s.k === 16;
 });
 function stairTest(key) { return () => {
   const c = QE.STAIR.codes[key], code = QE.stairway(c.Lam, 32);
@@ -1054,9 +1089,134 @@ UI.addLevel({ id: 'l3', num: 3, title: 'קיוביט לוגי דינמי', aha: 
   UI.demo.sched = () => { runSched('rgb'); runSched('dir'); runSched('rg'); out.scrollIntoView(); };
 } });
 
+/* ===== Level 4: CSS honeycomb, and how it comes from the toric code by tilting time ===== */
+UI.FAM = ['#e6b450', '#b48cff', '#4fd1c5']; UI.FAMN = ['A', 'B', 'C'];
+/* --- StairView: isometric picture of the toric-code ZX network; old (vertical) vs new (staircase) worldlines --- */
+UI.StairView = class {
+  constructor() {
+    const s = UI.s, lo = -0.5, hi = 1.5, NZ = 1.5; this.mode = 'old'; this.T = 0; this.NZ = NZ;
+    const P = this.P = (x, y, z) => [120 * x + 52 * y, -175 * z - 30 * y];
+    const inb = (x, y, z) => x >= lo - 1e-9 && x <= hi + 1e-9 && y >= lo - 1e-9 && y <= hi + 1e-9 && z >= -1e-9 && z <= NZ + 1e-9;
+    const key = (x, y, z) => (Math.round(x * 2) / 2) + ',' + (Math.round(y * 2) / 2) + ',' + (Math.round(z * 2) / 2);
+    const nodes = this.nodes = new Map(), edges = [];
+    const add = (x, y, z, type, role, hc) => { if (!inb(x, y, z)) return null; const k = key(x, y, z); if (!nodes.has(k)) nodes.set(k, { x, y, z, type, role, hc, k, p: P(x, y, z) }); return k; };
+    // Z half-cell (k0;i,j): time 2k0+i+j (Stairway Eq. 3, t=(2,1,1));  X half-cell: +1
+    for (let k0 = 0; k0 <= 2; k0++) for (let i = -1; i <= 3; i++) for (let j = -1; j <= 3; j++) {
+      const tz = 2 * k0 + i + j, tx = tz + 1;
+      const c = add(i, j, k0, 'X', 'check', tz), L = add(i - .5, j, k0, 'Z', 'data', tz), R = add(i, j - .5, k0, 'Z', 'data', tz), L1 = add(i + .5, j, k0, 'Z', 'data', tz + 1), R1 = add(i, j + .5, k0, 'Z', 'data', tz + 1);
+      for (const d of [L, R, L1, R1]) if (c && d) edges.push([c, d]);
+      const z2 = k0 + .5;
+      const c2 = add(i - .5, j - .5, z2, 'Z', 'check', tx), xl = add(i - .5, j, z2, 'X', 'data', tx), xr = add(i, j - .5, z2, 'X', 'data', tx), xl2 = add(i - .5, j - 1, z2, 'X', 'data', tx - 1), xr2 = add(i - 1, j - .5, z2, 'X', 'data', tx - 1);
+      for (const d of [xl, xr, xl2, xr2]) if (c2 && d) edges.push([c2, d]);
+      if (L && xl) edges.push([L, xl]); if (R && xr) edges.push([R, xr]);
+      const Lu = add(i - .5, j, k0 + 1, 'Z', 'data', tz + 2), Ru = add(i, j - .5, k0 + 1, 'Z', 'data', tz + 2);
+      if (xl && Lu) edges.push([xl, Lu]); if (xr && Ru) edges.push([xr, Ru]);
+    }
+    const seen = new Set(); this.edges = edges.filter(e => { const k = e[0] < e[1] ? e[0] + '|' + e[1] : e[1] + '|' + e[0]; if (seen.has(k)) return false; seen.add(k); return true; });
+    this.gE = s('g'); this.gW = s('g'); this.gN = s('g');
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const nd of nodes.values()) { x0 = Math.min(x0, nd.p[0]); x1 = Math.max(x1, nd.p[0]); y0 = Math.min(y0, nd.p[1]); y1 = Math.max(y1, nd.p[1]); }
+    for (const [a, b] of this.edges) { const A = nodes.get(a), B = nodes.get(b); this.gE.append(s('line', { x1: A.p[0], y1: A.p[1], x2: B.p[0], y2: B.p[1], stroke: '#3d4860', 'stroke-width': 1.4 })); }
+    const order = [...nodes.values()].sort((a, b) => (a.z - b.z) || (b.y - a.y));
+    for (const nd of order) { nd.el = s('circle', { cx: nd.p[0], cy: nd.p[1], r: 6, fill: UI.COL[nd.type], stroke: '#0a0d13', 'stroke-width': 1.5 }); this.gN.append(nd.el); }
+    // layer labels
+    const gL = s('g'); for (let z = 0; z <= NZ + 1e-9; z += .5) { const p = P(hi, lo, z); gL.append(s('text', { x: p[0] + 34, y: p[1], 'font-size': 12, fill: '#8d99b0', 'text-anchor': 'start', 'dominant-baseline': 'central', text: (Math.abs(z % 1) < 1e-9 ? 'Z' : 'X') + ' check' })); }
+    this.svg = s('svg', { viewBox: [x0 - 24, y0 - 24, x1 - x0 + 120, y1 - y0 + 48].join(' '), style: 'max-height:470px', direction: 'ltr' }, this.gE, this.gW, this.gN, gL);
+    this.maxT = Math.max(...[...nodes.values()].map(n => n.hc)); this.minT = Math.min(...[...nodes.values()].map(n => n.hc));
+    // strands (computed once per mode)
+    this.focus = 0; this.draw();
+  }
+  /* worldlines as lists of [x,y,z] points */
+  strands() {
+    const res = [], half = v => Math.abs(((v % 1) + 1) % 1 - .5) < 1e-9;
+    if (this.mode === 'old') { const cols = new Map(); for (const nd of this.nodes.values()) if (nd.role === 'data') { const k = nd.x + ',' + nd.y; if (!cols.has(k)) cols.set(k, []); cols.get(k).push([nd.x, nd.y, nd.z]); } for (const c of cols.values()) res.push(c.sort((a, b) => a[2] - b[2])); return res; }
+    // new reading (Fig. 6b/6d restricted to w=4): data spider entered from below -> its check -> the other data family -> up
+    for (let i = -6; i <= 5; i++) for (let j = -6; j <= 5; j++) for (const fam of ['L', 'R']) {
+      let x = fam === 'L' ? i - .5 : i, y = fam === 'L' ? j : j - .5, z = 0; const path = [[x, y, z]];
+      for (let it = 0; it < 8; it++) {
+        const isL = half(x), zl = Math.abs(z % 1) < 1e-9;
+        const cx = (zl ? isL : !isL) ? x + .5 : x, cy = (zl ? isL : !isL) ? y : y + .5;         // check
+        const nx = cx + (cy - y), ny = cy + (cx - x);                                           // far data node (other family)
+        path.push([cx, cy, z], [nx, ny, z], [nx, ny, z + .5]); x = nx; y = ny; z += .5;
+      }
+      res.push(path);
+    }
+    return res;
+  }
+  draw() {
+    const s = UI.s; this.gW.innerHTML = '';
+    const cols = ['#ffd166', '#b48cff', '#4fd1c5', '#ff9f6b', '#9be564', '#f78fb3', '#74c0fc', '#e6b450'];
+    const has = p => this.nodes.has((Math.round(p[0] * 2) / 2) + ',' + (Math.round(p[1] * 2) / 2) + ',' + (Math.round(p[2] * 2) / 2));
+    const st = this.strands().map(path => { const segs = []; for (let i = 0; i + 1 < path.length; i++) if (has(path[i]) && has(path[i + 1])) segs.push([path[i], path[i + 1]]); return segs; }).filter(sg => sg.length >= (this.mode === 'old' ? 1 : 4));
+    st.sort((a, b) => b.length - a.length); this.nStr = st.length;
+    st.forEach((segs, i) => { const hl = this.focus == null || this.focus === i; for (const [a, b] of segs) { const A = this.P(...a), B = this.P(...b); this.gW.append(s('line', { x1: A[0], y1: A[1], x2: B[0], y2: B[1], stroke: cols[i % cols.length], 'stroke-width': hl ? 5.5 : 2.2, 'stroke-opacity': hl ? 1 : .32, 'stroke-linecap': 'round' })); } });
+    for (const nd of this.nodes.values()) { const now = this.mode === 'old' ? Math.round(nd.z * 2) === this.T : nd.hc === this.T; const big = this.mode === 'old' && nd.role === 'check'; nd.el.setAttribute('r', (big ? 9 : 6) * (now ? 1.45 : 1)); nd.el.setAttribute('stroke', now ? '#fff' : '#0a0d13'); nd.el.setAttribute('stroke-width', now ? 2.5 : 1.5); nd.el.setAttribute('fill-opacity', now ? 1 : .5); }
+  }
+  set(mode) { this.mode = mode; this.T = mode === 'old' ? 0 : this.minT + 2; this.focus = 0; this.draw(); }
+  tick() { if (this.mode === 'old') this.T = (this.T + 1) % (Math.round(this.NZ * 2) + 1); else this.T = this.T >= this.maxT - 1 ? this.minT + 1 : this.T + 1; this.draw(); }
+};
+UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, רק XX ו-ZZ — והיא בעצם קוד טורי שציר הזמן שלו הוטה.', mount(F) {
+  const h = UI.h, FAM = UI.FAM, FN = UI.FAMN;
+  F.card('אותם משושים, אבל עכשיו מודדים רק ' + UI.P('XX') + ' ו-' + UI.P('ZZ') + '. שלוש משפחות קשתות (<b style="color:' + FAM[0] + '">A</b>, <b style="color:' + FAM[1] + '">B</b>, <b style="color:' + FAM[2] + '">C</b>), והלוח: <span class="mono" dir="ltr">A:XX → B:ZZ → C:XX → A:ZZ → B:XX → C:ZZ</span>.<br>בכל משושה שתי פלקטות: ' + UI.P('X') + '<sup>⊗6</sup> ו-' + UI.P('Z') + '<sup>⊗6</sup>. האות דולקת כשהפלקטה ב-ISG.');
+  const steps = F.steps(['להריץ מחזור שלם (6 סבבים אחרי ההתייצבות) ולעקוב: אילו אותיות נכבות ונדלקות?', 'לענות על השאלה.', 'למטה: להטות את ציר הזמן של הקוד הטורי, ולבנות ממנו את המעגל.']);
+  const cs = QE.cssHoneycombCode(6, 3), n = cs.n;
+  const st = F.stage(); const V = new UI.HoneyView(cs, { scale: 60 }); st.append(V.svg);
+  cs.hexes.forEach(hx => V.hex(hx.id, { fill: FAM[hx.c], 'fill-opacity': .07 }));
+  const chips = h('div', { class: 'row' }); F.el.append(chips); const msg = F.msg();
+  let R = new QE.Runner(cs, {}), auto = null, pulses = [];
+  const Xp = cs.hexes.map(hx => QE.dense(hx.q.map(q => [q, 'X']), n)), Zp = cs.hexes.map(hx => QE.dense(hx.q.map(q => [q, 'Z']), n));
+  function draw() {
+    const a = R.tab.analyse(), lab = R.round ? cs.schedLabel[(R.round - 1) % 6] : null;
+    cs.edges.forEach(e => { const on = lab && e.c === lab[0]; V.edge(e.id, { stroke: on ? UI.COL[lab[1]] : FAM[e.c], 'stroke-opacity': on ? 1 : .3, 'stroke-width': on ? 6 : 2.5 }); });
+    V.clearText(); let nx = 0, nz = 0;
+    cs.hexes.forEach(hx => { const [cx, cy] = V.hexC[hx.id]; const ix = QE.inGroup(Xp[hx.id], a.isg, n), iz = QE.inGroup(Zp[hx.id], a.isg, n); nx += ix; nz += iz;
+      V.text(cx - 9, cy, 'X', { 'font-size': 17, 'font-weight': 800, fill: UI.COL.X, 'fill-opacity': ix ? 1 : .12 }); V.text(cx + 9, cy, 'Z', { 'font-size': 17, 'font-weight': 800, fill: UI.COL.Z, 'fill-opacity': iz ? 1 : .12 });
+      if (pulses.includes(hx.id)) V.text(cx, cy + 17, '✓', { 'font-size': 12, fill: '#ffd166' }); });
+    chips.innerHTML = '';
+    chips.append(h('span', { class: 'chip', html: 'סבב <b>' + R.round + '</b>' }), h('span', { class: 'chip', html: lab ? 'נמדד: <b style="color:' + UI.COL[lab[1]] + '">' + lab[1] + lab[1] + '</b> על משפחה <b style="color:' + FAM[lab[0]] + '">' + FN[lab[0]] + '</b>' : 'עוד לא נמדד דבר' }), h('span', { class: 'chip', html: 'פלקטות ידועות: ' + UI.P('X') + ' <b>' + nx + '</b>/18 · ' + UI.P('Z') + ' <b>' + nz + '</b>/18' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">rank = <b>' + a.rank + '</b>, k = <b>' + a.k + '</b></span>' }), h('span', { class: 'chip', html: '✓ = גלאי הושווה (6 תוצאות)' }));
+  }
+  function step() {
+    const res = R.step(), lab = cs.schedLabel[(R.round - 1) % 6]; UI.beep(lab[1]); cs.checks.forEach(k => { if (res.find(r => r.check === k.id)) V.pulseEdge(k.edge); });
+    pulses = []; for (const d of res) if (d.det && d.recs.length === 6) { const es = new Set(d.recs.map(m => cs.checks[R.hist[m].check].edge)); const hx = cs.hexes.find(hx => [...es].every(e => hx.edges.includes(e))); if (hx) pulses.push(hx.id); }
+    draw();
+    if (R.round >= 10 && steps.get() === 0) { steps.set(1); F.stars(1); quiz(); }
+  }
+  const bStep = h('button', { class: 'pri', onclick: step }, 'סבב הבא ▸'), bAuto = h('button', { onclick: () => { if (auto) { clearInterval(auto); auto = null; bAuto.textContent = '▶ ניגון'; } else { auto = UI.every(step, 800); bAuto.textContent = '⏸ עצירה'; } } }, '▶ ניגון'), bReset = h('button', { onclick: () => { R = new QE.Runner(cs, {}); pulses = []; draw(); } }, 'איפוס');
+  F.row(bStep, bAuto, bReset);
+  const qz = h('div', { class: 'card goal', style: 'display:none' }); F.el.append(qz);
+  function quiz() {
+    qz.style.display = ''; qz.innerHTML = '<b>מה קורה מיד אחרי סבב ' + UI.P('XX') + ' על משפחה A?</b>';
+    const opts = [['כל 36 הפלקטות ידועות תמיד.', false, 'לא: 6 אותיות כבות בכל סבב.'], ['נשכחות בדיוק 6 פלקטות ' + UI.P('Z') + ' — אלה של המשושים שקשתות A יוצאות מהם — וכל השאר ידועות.', true, 'נכון. קשת A נוגעת במשושה A בקיוביט אחד בלבד, ולכן ' + UI.P('XX') + ' שלה לא מתחלף עם ' + UI.P('Z') + '<sup>⊗6</sup> שלו. מיד אחר כך B:ZZ ו-C:ZZ… לא — <b>שני סבבי ZZ הבאים</b> (B ואז, אחרי C:XX, A) בונים אותה מחדש: שלוש קשתות ZZ סביב המשושה = הפלקטה.'], ['הפלקטות נמדדות ישירות כמדידה של 6 קיוביטים.', false, 'לא: אין כאן אף מדידה של יותר משני קיוביטים. פלקטה = מכפלת 3 תוצאות.']];
+    const fb = h('div', { class: 'msg' });
+    opts.forEach(([t, ok, why]) => qz.append(h('div', null, h('button', { style: 'margin:4px 0;text-align:right;width:100%', html: t, onclick: () => { fb.className = 'msg ' + (ok ? 'ok' : 'bad'); fb.innerHTML = why; UI.beep(ok ? 'ok' : 'bad'); if (ok) { steps.set(2); F.stars(2); } } }))));
+    qz.append(fb);
+  }
+  /* ---------- part B: tilt time ---------- */
+  F.card('<b>מאיפה זה בא?</b> (Bombin et al.) זו רשת ה-ZX של הקוד הטורי במרחב־זמן: עיגול כחול = צומת ' + UI.P('Z') + ', אדום = צומת ' + UI.P('X') + '. בקריאה הרגילה הזמן זורם למעלה, קווי העולם של הקיוביטים אנכיים, וכל צומת גדול הוא מדידת check של 4 קיוביטים.<br>אבל לכל צומת יש בדיוק <b>4 רגליים</b>. אפשר לקרוא כל צומת כ"שני קיוביטים נכנסים, שניים יוצאים" = <b>מדידה זוגית</b> — אם מסכימים שהזמן זורם באלכסון.', 'goal');
+  const st2 = F.stage(); const SV = new UI.StairView(); st2.append(SV.svg);
+  const info = h('div', { class: 'msg' });
+  const bOld = h('button', { class: 'on', onclick: () => setMode('old') }, 'זמן מקורי ↑'), bNew = h('button', { onclick: () => setMode('new') }, 'זמן מוטה ↗'), bPlay = h('button', { onclick: () => { SV.tick(); UI.beep('tick'); say(); } }, 'צעד בזמן ▸'), bOne = h('button', { onclick: () => { SV.focus = SV.focus == null ? 0 : (SV.focus + 1 >= SV.nStr ? null : SV.focus + 1); SV.draw(); } }, 'קו עולם אחר / כולם');
+  F.row(bOld, bNew, bPlay, bOne); F.el.append(info);
+  let sawNew = false;
+  function say() { info.innerHTML = SV.mode === 'old' ? 'זמן מקורי: שכבה ' + SV.T + ' — ' + (SV.T % 2 === 0 ? 'מדידות check מסוג ' + UI.P('Z') + ' (צומת אדום גדול, 4 קיוביטים)' : 'מדידות check מסוג ' + UI.P('X') + ' (צומת כחול גדול, 4 קיוביטים)') + '. הצמתים המודגשים קורים "עכשיו".' : 'זמן מוטה <span class="mono" dir="ltr">t = (2,1,1)</span>: צעד ' + SV.T + '. כל צומת מודגש הוא מדידה זוגית: צומת כחול = ' + UI.P('ZZ') + ', צומת אדום = ' + UI.P('XX') + ', בין שני קווי העולם שעוברים דרכו. הקיוביטים מטפסים במדרגות.'; }
+  function setMode(m) { SV.set(m); bOld.classList.toggle('on', m === 'old'); bNew.classList.toggle('on', m === 'new'); say(); if (m === 'new') sawNew = true; }
+  say();
+  const res = h('div', { class: 'card', style: 'min-height:60px' });
+  F.row(h('button', { class: 'pri', onclick: () => {
+    const s = QE.stairStats([[-3, 6, 0], [-3, 5, 1]], QE.STAIR4);
+    res.innerHTML = 'חושב עכשיו: רשת הקוד הטורי עם תנאי שפה <span class="mono" dir="ltr">Λ′ = {(−3,6,0), (−3,5,1)}</span> (ניצבים ל-<span class="mono" dir="ltr">t</span>), נקראת בזמן מוטה ⇒<br><span class="mono" dir="ltr">n = ' + s.n + '</span> קיוביטים, <span class="mono" dir="ltr">k = ' + s.k + '</span>. כל קיוביט: <b>' + s.measPerQubit[0] + '</b> מדידות במחזור, מול <b>' + s.partners[0] + '</b> שכנים, ' + (s.alternating ? 'מתחלפות ' + UI.P('ZZ') + ', ' + UI.P('XX') + ', ' + UI.P('ZZ') + ', ' + UI.P('XX') + '…' : '') + (s.cyc3 ? ' ובסדר מחזורי שכן 1→2→3→1→2→3.' : '') + '<br>שלושה שכנים, שש מדידות מתחלפות — <b>זה בדיוק ה-CSS honeycomb שלמעלה.</b> ' + (s.slotsConsistent ? 'אפילו אפשר לתייג את כל המדידות ב-6 סבבים גלובליים עקביים (נבדק).' : '');
+    UI.beep('ok'); if (steps.get() >= 2) { steps.set(3); F.stars(3); } else if (sawNew) F.stars(Math.max(UI.save.stars.l4 || 0, 1));
+  } }, 'לבנות את המעגל מהרשת המוטה ולבדוק'));
+  F.el.append(res);
+  F.why('<p><b>למה נשארים עם k=2.</b> אחרי סבב ' + UI.P('XX') + ' על משפחה A ה-ISG הוא: 18 קשתות ' + UI.P('XX') + ', כל 18 פלקטות ה-' + UI.P('X') + ', ו-12 פלקטות ' + UI.P('Z') + ' (על משושי B,C). עם התלויות: <span class="mono" dir="ltr">rank = 34 = n − 2</span> (מחושב חי למעלה).</p><p><b>גלאי.</b> שלוש קשתות ' + UI.P('XX') + ' סביב משושה נותנות את ' + UI.P('X') + '<sup>⊗6</sup> שלו. משושה C מוקף קשתות A ו-B לסירוגין, אז A:XX ו-B:XX (4 סבבים אחר כך) מודדים אותה פלקטה פעמיים: 6 תוצאות, מכפלה קבועה (Bombin et al. Fig. 9).</p><p><b>הטיית הזמן.</b> ברשת ה-ZX אין "זמן" מובנה — רק צמתים וקשתות. כל חלוקה של רגלי כל צומת לזוגות (נכנס, יוצא) שמתקדמת תמיד בכיוון <span class="mono" dir="ltr">t</span> מגדירה מעגל חוקי. בקוד הטורי לכל צומת 4 רגליים ⇒ מדידות זוגיות. זה המתכון ש-Stairway מכליל (שלב 7): שם לצמתים 6 ו-8 רגליים, והמרחב 7-ממדי.</p>');
+  F.next();
+  draw();
+  UI.demo.run = () => { for (let i = 0; i < 10; i++) step(); };
+  UI.demo.tilt = () => { setMode('new'); SV.tick(); SV.tick(); SV.tick(); say(); st2.scrollIntoView(); };
+  UI.demo.old = () => { SV.tick(); say(); };
+} });
+
 /* placeholders for levels not built yet (shown as "בקרוב") */
 [
- ['l4', 4, 'CSS honeycomb', 'אותה רשת, רק XX ו-ZZ: קוד טורי שסובב על צירו.'],
  ['l5', 5, 'Floquet היפרבולי', 'אותו כלל על ריצוף היפרבולי: k גדל עם n.'],
  ['l6', 6, 'קודי BB', 'שני פולינומים קובעים קוד סטטי עם קצב גבוה.'],
  ['l7', 7, 'קודי Stairway', 'מסובבים את ציר הזמן — וקוד BB הופך ל-Floquet.'],
