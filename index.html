@@ -400,6 +400,19 @@ QE.honeycombCycle = function (hc, dirIdx, off) {
   else for (let b = 0; b < hc.Lb; b++) { out.push(find(hc.A(off, b), hc.B(off, b))); out.push(find(hc.B(off, b), hc.A(off, b + 1))); }
   return out;
 };
+/* shortest homologically nontrivial loop on the superlattice after a colour-c round (vertices = hexagons of colour != c,
+   super-edges = c-edges separating two adjacent such hexagons).  winding (wa,wb).  returns c-edge ids along the loop. */
+QE.superLoop = function (hc, c, wa, wb) {
+  const { La, Lb } = hc, start = hc.hexes.find(h => h.c !== c), sa = start.ab[0], sb = start.ab[1];
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], key = (a, b) => a + ',' + b, prev = new Map(), q = [[sa, sb]]; prev.set(key(sa, sb), null);
+  const tg = [sa + wa * La, sb + wb * Lb];
+  while (q.length) { const [a, b] = q.shift(); if (a === tg[0] && b === tg[1]) break;
+    for (const [da, db] of dirs) { const na = a + da, nb = b + db; if (Math.abs(na - sa) > 2 * La || Math.abs(nb - sb) > 2 * Lb) continue; if ((((na - nb) % 3) + 3) % 3 === c) continue; if (prev.has(key(na, nb))) continue; prev.set(key(na, nb), [a, b]); q.push([na, nb]); } }
+  const path = []; let cur = tg; while (cur) { path.push(cur); cur = prev.get(key(cur[0], cur[1])); } path.reverse();
+  const out = [];
+  for (let i = 0; i + 1 < path.length; i++) { const h1 = hc.hexes[hc.H(path[i][0], path[i][1])], h2 = hc.hexes[hc.H(path[i + 1][0], path[i + 1][1])]; out.push(hc.edges.find(e => h1.q.includes(e.q[0]) && h1.q.includes(e.q[1]) && h2.q.includes(e.q[0]) && h2.q.includes(e.q[1])).id); }
+  return out;
+};
 /* product of sparse Paulis as dense (sign ignored) */
 QE.prod = function (sps, n) { let d = QE.dense([], n); for (const sp of sps) d = QE.mul(d, QE.dense(sp, n)); return d; };
 
@@ -588,6 +601,36 @@ add('Honeycomb: גלאי = 12 תוצאות (פלקטה עכשיו × לפני 3 
     if (fired.slice().sort().join() !== want.sort().join()) return false;
   }
   return true;
+});
+add('Honeycomb: לוגי "חיצוני" Q נישא דרך הלוח ע"י הכפלה ב-checks; אחרי 3 סבבים Q·Q₀ ≡ לוגי פנימי מקביל, אחרי 6 סבבים Q ≡ Q₀ (mod ISG) [Hastings–Haah §1.4, Fig. 3]', () => {
+  const hc = QE.honeycombCode(6, 3), n = hc.n, R = new QE.Runner(hc, { rec: false, signs: false }); for (let r = 0; r < 6; r++) R.step();
+  let c = 2, Q = QE.prod(QE.superLoop(hc, c, 0, 1).map(i => [[hc.edges[i].q[0], QE.PAULI[c]]]), n); const Q0 = Q;
+  const inner = [0, 1].map(d => QE.prod(QE.honeycombCycle(hc, d, 0).map(i => hc.edges[i].sp), n));
+  let a = R.tab.analyse(); if (!a.isg.every(g => QE.commute(g, Q)) || QE.inGroup(Q, a.isg, n) || QE.commute(inner[0], Q)) return false;
+  for (let st = 0; st < 6; st++) {
+    const cn = (c + 1) % 3;
+    for (let pass = 0; pass < 3; pass++) for (const i of hc.byColor[c]) { const e = hc.edges[i]; const adj = hc.byColor[cn].filter(j => hc.edges[j].q.some(q => e.q.includes(q))); if (adj.filter(j => !QE.commute(Q, QE.dense(hc.edges[j].sp, n))).length === 2) Q = QE.mul(Q, QE.dense(e.sp, n)); }
+    R.step(); c = cn; a = R.tab.analyse(); if (!a.isg.every(g => QE.commute(g, Q))) return false;
+    const D = QE.mul(Q, Q0);
+    if (st === 2 && (QE.inGroup(D, a.isg, n) || !QE.inGroup(QE.mul(D, inner[1]), a.isg, n))) return false;
+    if (st === 5 && !QE.inGroup(D, a.isg, n)) return false;
+  }
+  return true;
+});
+add('אותן מדידות מקובצות לפי כיוון הקשת (במקום לפי צבע): הלוגיים הפנימיים נכנסים ל-ISG (נמדדים) ⇒ המידע הלוגי נהרס [השוו Hastings–Haah §1.3]', () => {
+  const hc = QE.honeycombCode(6, 3), n = hc.n, code = Object.assign({}, hc, { schedule: [0, 1, 2].map(d => hc.edges.filter(e => e.dir === d).map(e => e.id)) });
+  const R = new QE.Runner(code, { rec: false, signs: false }); for (let r = 0; r < 9; r++) R.step(); const a = R.tab.analyse();
+  return [0, 1].every(d => QE.inGroup(QE.prod(QE.honeycombCycle(hc, d, 0).map(i => hc.edges[i].sp), n), a.isg, n));
+});
+add('רק שני צבעים: שגיאה במשקל 2 (ZZ על קשת אדומה) לא מדליקה אף גלאי לעולם, אף שהיא הופכת 2 פלקטות אדומות; ב-r,g,b אותה שגיאה מתגלה', () => {
+  const run = (order2, pre) => { const hc = QE.honeycombCode(6, 3), R = new QE.Runner(hc, { rng: QE.rng(4) }); for (let r = 0; r < 9; r++) R.step();
+    const next = () => R.step(order2 ? hc.byColor[order2[R.round % order2.length]] : null);
+    for (let r = 0; r < pre; r++) next(); const d0 = R.dets.length; const e = hc.edges[hc.byColor[0][2]]; R.error([[e.q[0], 'Z'], [e.q[1], 'Z']]);
+    const flippedRed = hc.hexes.filter(h => h.c === 0 && !QE.commute(QE.dense(h.sp, hc.n), R.frame)).length;
+    for (let r = 0; r < 12; r++) next();
+    return [R.dets.slice(d0).filter(d => R.parity(d.recs.filter(m => m >= 0))).length, flippedRed]; };
+  for (const pre of [4, 5]) { const [f, fr] = run([0, 1], pre); if (f !== 0 || fr !== 2) return false; }
+  return run(null, 3)[0] > 0;
 });
 add('רק שני צבעים (r,g,r,g…): rank=2n/3, נשארים n/3 קיוביטים "לוגיים" עם אופרטור לוגי במשקל 2 ⇒ אין הגנה', () => {
   const hc = QE.honeycombCode(6, 3, [0, 1]), n = hc.n, R = new QE.Runner(hc, { rec: false, signs: false }); for (let r = 0; r < 8; r++) R.step();
@@ -940,8 +983,79 @@ UI.addLevel({ id: 'l2', num: 2, title: 'ה-honeycomb', aha: 'אחרי כל סב�
   UI.demo.hunt2 = () => { UI.demo.hunt(); const e = hc.edges.find(e => e.P === hunt.P && e.q.includes(hunt.q)); guess(e.q[0] === hunt.q ? e.q[1] : e.q[0], hunt.P); };
 } });
 
+/* ===== Level 3: dynamically generated logical qubits ===== */
+UI.addLevel({ id: 'l3', num: 3, title: 'קיוביט לוגי דינמי', aha: 'האופרטור הלוגי חייב "לרקוד" עם המדידות כדי לשרוד.', mount(F) {
+  const h = UI.h, PA = QE.PAULI, CN = UI.CNAME;
+  F.card('האותיות על הקיוביטים הן אופרטור לוגי <b>חיצוני</b> <span class="mono" dir="ltr">Q</span>: מתחלף עם כל ה-ISG, אבל לא שייך לו. הסבב הבא ימדוד קשתות שחלקן <b>לא מתחלפות</b> עם <span class="mono" dir="ltr">Q</span> (מסומנות ⚠) — והמדידה תמחק אותו.<br>ההצלה: להכפיל את <span class="mono" dir="ltr">Q</span> בקשתות הבוהקות (הן ב-ISG, אז <span class="mono" dir="ltr">Q</span> נשאר אותו לוגי). ללחוץ על קשת בוהקת = להכפיל.');
+  const steps = F.steps(['להעלים את כל ה-⚠ ואז "סבב הבא".', 'לשאת את <span class="mono" dir="ltr">Q</span> מחזור שלם (3 סבבים) ולגלות במה הוא הוכפל.', 'עוד 3 סבבים: מתי <span class="mono" dir="ltr">Q</span> חוזר לעצמו?', 'למטה: לנסות שלושה סדרי מדידה ולראות מי שומר על הקיוביט הלוגי.']);
+  const hc = QE.honeycombCode(6, 3), n = hc.n;
+  const st = F.stage(); const V = new UI.HoneyView(hc, { scale: 60 }); st.append(V.svg);
+  const chips = h('div', { class: 'row' }); F.el.append(chips); const msg = F.msg();
+  let R, c, Q, Q0, carried, dead, showInner = false;
+  const inner = [0, 1].map(d => ({ edges: QE.honeycombCycle(hc, d, 0), op: QE.prod(QE.honeycombCycle(hc, d, 0).map(i => hc.edges[i].sp), n) }));
+  const bNext = h('button', { class: 'pri', onclick: next }, 'סבב הבא ▸'), bInner = h('button', { onclick: () => { showInner = !showInner; bInner.classList.toggle('on', showInner); draw(); } }, 'לוגי פנימי'), bReset = h('button', { onclick: reset }, 'איפוס');
+  F.row(bNext, bInner, bReset);
+  const dense = sp => QE.dense(sp, n), eD = hc.edges.map(e => dense(e.sp));
+  function bad() { const cn = (c + 1) % 3; return hc.byColor[cn].filter(i => !QE.commute(Q, eD[i])); }
+  function reset() { R = new QE.Runner(hc, { rec: false, signs: false }); for (let r = 0; r < 6; r++) R.step(); c = 2; Q = QE.prod(QE.superLoop(hc, c, 0, 1).map(i => [[hc.edges[i].q[0], PA[c]]]), n); Q0 = Q; carried = 0; dead = false; msg.say(''); draw(); }
+  function draw() {
+    const cn = (c + 1) % 3, b = dead ? [] : bad();
+    hc.hexes.forEach(hx => V.hex(hx.id, { 'fill-opacity': .1 }));
+    hc.edges.forEach(e => V.edge(e.id, { 'stroke-opacity': e.c === c ? 1 : b.includes(e.id) ? .9 : .18, 'stroke-width': e.c === c ? 6 : b.includes(e.id) ? 4 : 3, 'stroke-dasharray': b.includes(e.id) ? '5 4' : 'none' }));
+    V.clearText(); V.clearOverlay();
+    if (showInner) for (const I of inner) if (!QE.commute(I.op, Q0) || true) { if (I !== inner[1]) continue; for (const id of I.edges) for (const el of V.edgeEls[id]) V.gO.append(UI.s('line', { x1: el.getAttribute('x1'), y1: el.getAttribute('y1'), x2: el.getAttribute('x2'), y2: el.getAttribute('y2'), stroke: '#ffd166', 'stroke-width': 13, 'stroke-opacity': .35, 'stroke-linecap': 'round' })); }
+    for (const id of b) for (const m of V.edgeMid[id]) V.text(m[0], m[1], '⚠', { 'font-size': 15, fill: '#ffd166' });
+    for (let q = 0; q < n; q++) V.qubit(q, { fill: '#cfd6e4', r: 5.5 });
+    for (const [q, P] of QE.sparse(Q, n)) { V.qubit(q, { fill: dead ? '#555' : UI.COL[P], r: 11 }); for (const p of V.qPos[q]) V.text(p[0], p[1], P, { 'font-size': 13, fill: '#0b0e14', 'font-weight': 800 }); }
+    chips.innerHTML = '';
+    chips.append(h('span', { class: 'chip', html: 'נמדד עכשיו: <b style="color:' + UI.CCOL[c] + '">' + PA[c] + PA[c] + ' ' + CN[c] + '</b>' }), h('span', { class: 'chip', html: 'הסבב הבא: <b style="color:' + UI.CCOL[cn] + '">' + PA[cn] + PA[cn] + ' ' + CN[cn] + '</b>' }), h('span', { class: 'chip', html: '⚠ <b>' + b.length + '</b>' }), h('span', { class: 'chip', html: 'משקל <span class="mono" dir="ltr">Q</span>: <b>' + QE.weight(Q) + '</b>' }), h('span', { class: 'chip', html: 'סבבים שנישא: <b>' + carried + '</b>' }));
+  }
+  V.on('edge', id => { if (dead) return; const e = hc.edges[id]; if (e.c !== c) { msg.say('אפשר להכפיל רק בקשתות שנמדדו עכשיו (הבוהקות) — רק הן ב-ISG.', 'bad'); UI.beep('bad'); return; } Q = QE.mul(Q, eD[id]); UI.beep(e.P); V.pulseEdge(id); draw(); });
+  function next() {
+    if (dead) return;
+    const b = bad();
+    R.step(); c = (c + 1) % 3; UI.beep(PA[c]); hc.byColor[c].forEach(id => V.pulseEdge(id));
+    if (b.length) { dead = true; draw(); msg.say('💥 ' + b.length + ' מדידות לא התחלפו עם <span class="mono" dir="ltr">Q</span>: התוצאות שלהן אקראיות, והערך של <span class="mono" dir="ltr">Q</span> אבד. המידע הלוגי עצמו עדיין שם — אבל האופרטור שבחרנו כבר לא עוקב אחריו. איפוס, ולנסות שוב.', 'bad'); UI.beep('bad'); return; }
+    carried++; const a = R.tab.analyse(), D = QE.mul(Q, Q0);
+    if (steps.get() === 0) { steps.set(1); F.stars(1); msg.say('<span class="mono" dir="ltr">Q</span> שרד: הוא מתחלף גם עם ה-ISG החדש. שימו לב שהאותיות התחלפו — אותו לוגי, לבוש אחר.', 'ok'); }
+    if (carried === 3) { const isI = QE.inGroup(QE.mul(D, inner[1].op), a.isg, n), same = QE.inGroup(D, a.isg, n); steps.set(2); F.stars(2); showInner = true; bInner.classList.add('on');
+      msg.say('מחזור שלם עבר. האם <span class="mono" dir="ltr">Q</span> חזר לעצמו? ' + (same ? 'כן.' : '<b>לא</b>.') + ' חישוב: <span class="mono" dir="ltr">Q·Q₀</span> ' + (isI ? 'שווה (עד כדי ISG) ל<b>לוגי הפנימי</b> המקביל — הפס הצהוב.' : 'אינו הלוגי הפנימי.'), 'ok'); }
+    else if (carried === 6) { const same = QE.inGroup(D, a.isg, n); steps.set(3); msg.say('שישה סבבים: <span class="mono" dir="ltr">Q ≡ Q₀</span> ' + (same ? '✓' : '✗') + '. לוח המדידות מחזורי ב-3, אבל הלוגי החיצוני מחזורי ב-6 (Hastings–Haah).', 'ok'); }
+    else if (carried > 1) msg.say('');
+    draw();
+  }
+  /* ---- part B: schedules ---- */
+  F.card('<b>למה דווקא אדום→ירוק→כחול?</b> אותן מדידות זוגיות בדיוק, בסדר אחר — ותוצאה אחרת לגמרי. כל כפתור מריץ 12 סבבים מאפס ומחשב.', 'goal');
+  const out = h('div', { class: 'card', style: 'min-height:90px' }); const tried = new Set();
+  const scheds = {
+    rgb: { name: 'אדום → ירוק → כחול', sched: hc.schedule, txt: 'שלושה צבעים.' },
+    rg: { name: 'אדום → ירוק בלבד', sched: [hc.byColor[0], hc.byColor[1]], txt: 'בלי הכחול.' },
+    dir: { name: 'לפי כיוון הקשת', sched: [0, 1, 2].map(d => hc.edges.filter(e => e.dir === d).map(e => e.id)), txt: 'כל הקשתות המקבילות יחד.' }
+  };
+  function runSched(key) {
+    const S = scheds[key], code = Object.assign({}, hc, { schedule: S.sched }), R2 = new QE.Runner(code, { rec: false, signs: false }), ks = [];
+    for (let r = 0; r < 12; r++) { R2.step(); ks.push(R2.tab.analyse().k); }
+    const a = R2.tab.analyse(), innerIn = inner.filter(I => QE.inGroup(I.op, a.isg, n)).length, plq = [0, 1, 2].map(cc => hc.hexes.filter(hx => hx.c === cc && QE.inGroup(dense(hx.sp), a.isg, n)).length);
+    const minW = a.logicals.length ? Math.min(...a.logicals.map(QE.weight)) : 0;
+    let verdict;
+    if (key === 'rgb') verdict = '<span style="color:var(--ok)">✓ <span class="mono" dir="ltr">k = 2</span>, כל הפלקטות ידועות, והלוגיים הפנימיים <b>לא</b> נמדדים.</span>';
+    else if (key === 'rg') verdict = '<span style="color:var(--bad)">✗ נשארים <span class="mono" dir="ltr">k = ' + a.k + ' = n/3</span> "קיוביטים", אבל עם אופרטור לוגי במשקל ' + minW + '. רק פלקטות כחולות ידועות: המערכת התפרקה לטבעות נפרדות של 6 קיוביטים (אדום-ירוק סביב כל משושה כחול), ושום דבר לא קושר ביניהן. אין מרחק ⇒ אין הגנה.</span>';
+    else verdict = '<span style="color:var(--bad)">✗ ' + innerIn + ' מתוך 2 הלוגיים הפנימיים נכנסו ל-ISG: המדידות <b>קראו</b> את הקיוביט הלוגי, והמידע נהרס.</span>';
+    out.innerHTML = '<b>' + S.name + '</b> · ' + S.txt + '<br><span class="sub">k אחרי כל סבב:</span> <span class="mono" dir="ltr">' + ks.join(' ') + '</span><br><span class="sub">פלקטות ידועות (אדום, ירוק, כחול):</span> <span class="mono" dir="ltr">' + plq.join(', ') + '</span> <span class="sub">מתוך 6 כל צבע</span><br>' + verdict;
+    tried.add(key); UI.beep(key === 'rgb' ? 'ok' : 'bad'); if (tried.size === 3) { steps.set(4); if (carried >= 3 || (UI.save.stars.l3 || 0) >= 2) F.stars(3); }
+  }
+  F.row(...Object.keys(scheds).map(k => h('button', { onclick: () => runSched(k) }, scheds[k].name)));
+  F.el.append(out);
+  F.why('<p><b>פנימי מול חיצוני</b> (Hastings–Haah §1.4). לוגי <b>פנימי</b> = מכפלת checks לאורך מעגל שמקיף את הטורוס. הוא מתחלף עם <i>כל</i> check, לכן הוא סטטי; אבל הוא אף פעם לא ב-ISG, כי מעגל כזה מערב קשתות משלושת הצבעים, ורק צבע אחד "חי" בכל רגע. לוגי <b>חיצוני</b> לא מתחלף עם ה-checks של הסבב הבא, ולכן חייבים להכפיל אותו ב-checks הנוכחיים בכל סבב. הסימן שלו תלוי בתוצאות המדידות שהוכפלו לתוכו.</p><p><b>חשמלי ↔ מגנטי.</b> ברשת־העל של קוד טורי, <span class="mono" dir="ltr">Q</span> הוא מחרוזת חשמלית בסבב אחד ומגנטית בבא. אחרי 3 סבבים (מספר אי־זוגי) חשמלי הפך למגנטי מקביל; ההפרש ביניהם מעביר פרמיון — זה בדיוק הלוגי הפנימי. לכן המחזור האמיתי הוא 6.</p><p><b>שני צבעים.</b> חבורת ה-gauge שנוצרת רק מ-<span class="mono" dir="ltr">XX</span> אדומים ו-<span class="mono" dir="ltr">YY</span> ירוקים היא מכפלה של טבעות בנות 6 קיוביטים. אפילו כשמתחילים מקוד תקין וממשיכים בשני צבעים בלבד, שגיאה במשקל 2 (<span class="mono" dir="ltr">ZZ</span> על קשת אדומה) הופכת שתי פלקטות אדומות ואף גלאי לא נדלק — הן פשוט לא נמדדות יותר (נבדק ב-<a href="#test">בדיקות</a>).</p>');
+  F.next();
+  reset();
+  UI.demo.carry = () => { for (let k = 0; k < 3; k++) { for (let pass = 0; pass < 3; pass++) for (const i of hc.byColor[c]) { const e = hc.edges[i], cn = (c + 1) % 3; const adj = hc.byColor[cn].filter(j => hc.edges[j].q.some(q => e.q.includes(q))); if (adj.filter(j => !QE.commute(Q, eD[j])).length === 2) Q = QE.mul(Q, eD[i]); } next(); } };
+  UI.demo.dead = () => { next(); };
+  UI.demo.sched = () => { runSched('rgb'); runSched('dir'); runSched('rg'); out.scrollIntoView(); };
+} });
+
 /* placeholders for levels not built yet (shown as "בקרוב") */
-[['l3', 3, 'קיוביט לוגי דינמי', 'האופרטור הלוגי חייב "לרקוד" עם המדידות כדי לשרוד.'],
+[
  ['l4', 4, 'CSS honeycomb', 'אותה רשת, רק XX ו-ZZ: קוד טורי שסובב על צירו.'],
  ['l5', 5, 'Floquet היפרבולי', 'אותו כלל על ריצוף היפרבולי: k גדל עם n.'],
  ['l6', 6, 'קודי BB', 'שני פולינומים קובעים קוד סטטי עם קצב גבוה.'],
