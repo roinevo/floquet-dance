@@ -659,6 +659,11 @@ add('CSS honeycomb (rXX,gZZ,bXX,rZZ,gXX,bZZ): k=2; גלאי = 6 תוצאות [Bo
 add('BB gross code: ℓ=12,m=6, A=x³+y+y², B=y³+x+x² ⇒ n=144, k=12 (rank GF(2)), checks מתחלפים, משקל 6 [Bravyi et al. Table 3]; d=12 מצוטט מהמאמר', () => {
   const g = QE.bb(12, 6, [[3, 0], [0, 1], [0, 2]], [[0, 3], [1, 0], [2, 0]]); return g.n === 144 && g.k === 12 && g.commute && g.weight === 6;
 });
+add('BB Table 3 [Bravyi et al.]: k מחושב = 12, 8, 8, 12, 12 עבור [[72,12,6]], [[90,8,10]], [[108,8,10]], [[144,12,12]], [[288,12,18]]; A=1+x,B=1+y נותן קוד טורי k=2, משקל 4', () => {
+  const T = [[6, 6, [[3, 0], [0, 1], [0, 2]], [[0, 3], [1, 0], [2, 0]], 72, 12], [15, 3, [[9, 0], [0, 1], [0, 2]], [[0, 0], [2, 0], [7, 0]], 90, 8], [9, 6, [[3, 0], [0, 1], [0, 2]], [[0, 3], [1, 0], [2, 0]], 108, 8], [12, 6, [[3, 0], [0, 1], [0, 2]], [[0, 3], [1, 0], [2, 0]], 144, 12], [12, 12, [[3, 0], [0, 2], [0, 7]], [[0, 3], [1, 0], [2, 0]], 288, 12]];
+  for (const [l, m, A, B, n, k] of T) { const g = QE.bb(l, m, A, B); if (g.n !== n || g.k !== k || !g.commute || g.weight !== 6) return false; }
+  const t = QE.bb(6, 6, [[0, 0], [1, 0]], [[0, 0], [0, 1]]); return t.k === 2 && t.weight === 4;
+});
 /* per-qubit analysis of a stairway schedule over one period: returns {n,k,measPerQubit,partners,alternating,cyc3,slotsConsistent} */
 QE.stairStats = function (Lam, S) {
   const per = S.w, code = QE.stairway(Lam, 4 * per, S), n = code.n, seq = Array.from({ length: n }, () => []), meas = [];
@@ -1215,10 +1220,72 @@ UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, �
   UI.demo.old = () => { SV.tick(); say(); };
 } });
 
+/* ===== Level 6: bivariate bicycle codes ===== */
+UI.BBP = [ // presets; A,B as monomials [a,b]=x^a y^b.  [[n,k,d]] and polynomials from Bravyi et al. Table 3 (k recomputed here, d quoted)
+  { nm: 'קוד טורי', l: 6, m: 6, A: [[0, 0], [1, 0]], B: [[0, 0], [0, 1]], d: '6 (קוד טורי 6×6)' },
+  { nm: '[[72,12,6]]', l: 6, m: 6, A: [[3, 0], [0, 1], [0, 2]], B: [[0, 3], [1, 0], [2, 0]], d: '6' },
+  { nm: '[[90,8,10]]', l: 15, m: 3, A: [[9, 0], [0, 1], [0, 2]], B: [[0, 0], [2, 0], [7, 0]], d: '10' },
+  { nm: '[[108,8,10]]', l: 9, m: 6, A: [[3, 0], [0, 1], [0, 2]], B: [[0, 3], [1, 0], [2, 0]], d: '10' },
+  { nm: 'gross [[144,12,12]]', l: 12, m: 6, A: [[3, 0], [0, 1], [0, 2]], B: [[0, 3], [1, 0], [2, 0]], d: '12' }
+];
+UI.addLevel({ id: 'l6', num: 6, title: 'קודי BB', aha: 'שני פולינומים ב-x,y קובעים קוד סטטי עם הרבה קיוביטים לוגיים.', mount(F) {
+  const h = UI.h, s = UI.s;
+  F.card('קוד <b>סטטי</b> (לא Floquet). טורוס <span class="mono" dir="ltr">ℓ×m</span>; בכל תא קיוביט <b style="color:#74c0fc">L</b>, קיוביט <b style="color:#ff9f6b">R</b>, check מסוג ' + UI.P('X') + ' ו-check מסוג ' + UI.P('Z') + '. <span class="mono" dir="ltr">x</span> = הזזה ימינה, <span class="mono" dir="ltr">y</span> = הזזה למעלה.<br>check ' + UI.P('X') + ' בתא נוגע בקיוביטי L שבהזזות של <span class="mono" dir="ltr">A</span> ובקיוביטי R שבהזזות של <span class="mono" dir="ltr">B</span>. ללחוץ על תא כדי לראות את ה-check שלו.');
+  const steps = F.steps(['לטעון "קוד טורי" ולראות <span class="mono" dir="ltr">k = 2</span>.', 'לטעון את ה-gross code ולראות <span class="mono" dir="ltr">k = 12</span> על 144 קיוביטים.', 'לשנות חזקה אחת ב-gross code ולראות ש-<span class="mono" dir="ltr">k</span> קורס — או למצוא קוד אחר עם <span class="mono" dir="ltr">k ≥ 8</span>.']);
+  let cur = JSON.parse(JSON.stringify(UI.BBP[0])), sel = [1, 1], selT = 'X', code, changed = false;
+  const st = F.stage(), chips = h('div', { class: 'row' }), ed = h('div', { class: 'card' }), msg = h('div', { class: 'msg' });
+  F.el.append(chips);
+  F.row(...UI.BBP.map((p, i) => h('button', { onclick: () => { cur = JSON.parse(JSON.stringify(p)); changed = false; sel = [1, 1]; calc(i); } }, p.nm)));
+  F.el.append(ed, msg);
+  const mono = ([a, b]) => (a === 0 && b === 0) ? '1' : (a ? 'x' + (a > 1 ? sup(a) : '') : '') + (b ? 'y' + (b > 1 ? sup(b) : '') : '');
+  const sup = n => String(n).split('').map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('');
+  const poly = P => P.map(mono).join(' + ');
+  function calc(presetIdx) {
+    code = QE.bb(cur.l, cur.m, cur.A, cur.B);
+    const pre = UI.BBP.find(p => p.l === cur.l && p.m === cur.m && JSON.stringify(p.A) === JSON.stringify(cur.A) && JSON.stringify(p.B) === JSON.stringify(cur.B));
+    chips.innerHTML = '';
+    chips.append(h('span', { class: 'chip', html: '<span class="mono" dir="ltr">ℓ×m = ' + cur.l + '×' + cur.m + '</span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">n = 2ℓm = <b>' + code.n + '</b></span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">rank H<sub>X</sub> = ' + code.rankX + ', rank H<sub>Z</sub> = ' + code.rankZ + '</span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">k = n − rank H<sub>X</sub> − rank H<sub>Z</sub> = <b style="color:var(--gold)">' + code.k + '</b></span>' }), h('span', { class: 'chip', html: 'משקל check: <b>' + code.weight + '</b>' }), h('span', { class: 'chip', html: 'מתחלפים: <b>' + (code.commute ? '✓' : '✗') + '</b>' }), h('span', { class: 'chip', html: pre ? 'מרחק <span class="mono" dir="ltr">d = ' + pre.d + '</span> <span class="sub">(מצוטט, Bravyi et al.)</span>' : 'מרחק: <span class="sub">לא חושב</span>' }));
+    // editor
+    ed.innerHTML = ''; ed.append(h('div', { html: '<span class="mono" dir="ltr">A = ' + poly(cur.A) + '</span> &nbsp;·&nbsp; <span class="mono" dir="ltr">B = ' + poly(cur.B) + '</span>', style: 'direction:ltr;text-align:left;font-size:17px;margin-bottom:6px' }));
+    for (const [nm, P] of [['A', cur.A], ['B', cur.B]]) P.forEach((t, i) => { const row = h('div', { class: 'row', style: 'direction:ltr;gap:4px;margin:3px 0' }, h('span', { class: 'mono', style: 'width:92px' }, nm + (i + 1) + ' = ' + mono(t)));
+      for (const [lab, ax, mx] of [['x', 0, cur.l], ['y', 1, cur.m]]) row.append(h('button', { style: 'min-height:32px;padding:2px 10px', onclick: () => { t[ax] = (t[ax] + mx - 1) % mx; changed = true; calc(); } }, lab + '−'), h('button', { style: 'min-height:32px;padding:2px 10px', onclick: () => { t[ax] = (t[ax] + 1) % mx; changed = true; calc(); } }, lab + '+'));
+      ed.append(row); });
+    draw();
+    if (presetIdx === 0 && code.k === 2) { steps.set(1); F.stars(1); msg.className = 'msg ok'; msg.innerHTML = 'A = 1 + x, B = 1 + y: כל check נוגע ב-4 קיוביטים שכנים — זה הקוד הטורי, בכתיב פולינומי.'; }
+    else if (presetIdx === 4 && steps.get() >= 1) { steps.set(2); F.stars(2); msg.className = 'msg ok'; msg.innerHTML = 'אותו מספר checks, אבל כל אחד נוגע ב-6 קיוביטים, שניים מהם רחוקים. התוצאה: 12 קיוביטים לוגיים במרחק 12, במקום 2.'; }
+    else if (changed && steps.get() >= 2) { if (code.k >= 8 || code.k < 12) { steps.set(3); F.stars(3); } msg.className = 'msg'; msg.innerHTML = code.commute ? '<span class="mono" dir="ltr">k = ' + code.k + '</span>. ה-checks עדיין מתחלפים — תמיד. אבל <span class="mono" dir="ltr">k</span> (והמרחק) רגישים מאוד לחזקות: אין נוסחה פשוטה, מחפשים במחשב.' : 'לא מתחלפים?!'; }
+    else if (!presetIdx && presetIdx !== 0) { msg.className = 'msg'; msg.innerHTML = ''; }
+  }
+  function draw() {
+    const { l, m } = cur, C = Math.min(56, 660 / l), W = l * C, H = m * C; st.innerHTML = '';
+    const svg = s('svg', { viewBox: [-8, -8, W + 16, H + 16].join(' '), style: 'max-height:440px', direction: 'ltr' });
+    const mod = (a, b) => ((a % b) + b) % b, cellXY = (i, j) => [i * C, (m - 1 - j) * C];
+    // highlighted supports for the selected check
+    const hl = new Map(); const [si, sj] = sel;
+    const put = (i, j, blk, col) => hl.set(mod(i, l) + ',' + mod(j, m) + blk, col);
+    if (selT === 'X') { cur.A.forEach(([a, b]) => put(si + a, sj + b, 'L', UI.COL.X)); cur.B.forEach(([a, b]) => put(si + a, sj + b, 'R', UI.COL.X)); }
+    else { cur.B.forEach(([a, b]) => put(si - a, sj - b, 'L', UI.COL.Z)); cur.A.forEach(([a, b]) => put(si - a, sj - b, 'R', UI.COL.Z)); }
+    for (let i = 0; i < l; i++) for (let j = 0; j < m; j++) {
+      const [x, y] = cellXY(i, j), isSel = i === si && j === sj;
+      svg.append(s('rect', { x: x + 1, y: y + 1, width: C - 2, height: C - 2, rx: 5, fill: isSel ? '#232c44' : '#111723', stroke: isSel ? '#fff' : '#222b3d', 'stroke-width': isSel ? 1.5 : 1, onclick: () => { if (sel[0] === i && sel[1] === j) selT = selT === 'X' ? 'Z' : 'X'; sel = [i, j]; draw(); UI.beep('tick'); }, style: 'cursor:pointer' }));
+      const r = C * .13, hL = hl.get(i + ',' + j + 'L'), hR = hl.get(i + ',' + j + 'R');
+      svg.append(s('circle', { cx: x + C * .3, cy: y + C * .3, r: hL ? r * 1.7 : r, fill: '#74c0fc', stroke: hL || 'none', 'stroke-width': 3, 'fill-opacity': hL ? 1 : .55, 'pointer-events': 'none' }), s('circle', { cx: x + C * .7, cy: y + C * .7, r: hR ? r * 1.7 : r, fill: '#ff9f6b', stroke: hR || 'none', 'stroke-width': 3, 'fill-opacity': hR ? 1 : .55, 'pointer-events': 'none' }));
+      svg.append(s('rect', { x: x + C * .62, y: y + C * .22, width: C * .16, height: C * .16, fill: UI.COL.X, 'fill-opacity': isSel && selT === 'X' ? 1 : .3, 'pointer-events': 'none' }), s('rect', { x: x + C * .22, y: y + C * .62, width: C * .16, height: C * .16, fill: UI.COL.Z, 'fill-opacity': isSel && selT === 'Z' ? 1 : .3, 'pointer-events': 'none' }));
+    }
+    // lines from selected check to its qubits (shortest on the torus is not drawn; straight lines show the long range)
+    const [sx, sy] = cellXY(si, sj), px = sx + (selT === 'X' ? C * .7 : C * .3), py = sy + (selT === 'X' ? C * .3 : C * .7);
+    for (const [k, col] of hl) { const [ij, blk] = [k.slice(0, -1), k.slice(-1)], [i, j] = ij.split(',').map(Number), [x, y] = cellXY(i, j); svg.append(s('line', { x1: px, y1: py, x2: x + (blk === 'L' ? C * .3 : C * .7), y2: y + (blk === 'L' ? C * .3 : C * .7), stroke: col, 'stroke-width': 1.6, 'stroke-opacity': .8, 'pointer-events': 'none' })); }
+    st.append(svg, h('div', { class: 'sub', style: 'font-size:13px;text-align:center', html: 'נבחר: check ' + UI.P(selT) + ' בתא (' + si + ',' + sj + ') — לחיצה נוספת על אותו תא מחליפה X/Z. הקווים: 6 הקיוביטים שלו (הטורוס מקופל, אז "רחוק" בציור עשוי להיות קרוב דרך הקצה).' }));
+  }
+  F.why('<p><b>ההגדרה</b> (Bravyi et al. §2). <span class="mono" dir="ltr">x = S<sub>ℓ</sub>⊗I</span>, <span class="mono" dir="ltr">y = I⊗S<sub>m</sub></span> מטריצות הזזה ציקליות. <span class="mono" dir="ltr">A, B</span> סכומים של 3 מונומים. <span class="mono" dir="ltr">H<sub>X</sub> = [A | B]</span>, <span class="mono" dir="ltr">H<sub>Z</sub> = [Bᵀ | Aᵀ]</span>.</p><p><b>למה תמיד מתחלפים.</b> <span class="mono" dir="ltr">H<sub>X</sub>H<sub>Z</sub>ᵀ = AB + BA = 2AB = 0</span> מעל GF(2), כי <span class="mono" dir="ltr">x</span> ו-<span class="mono" dir="ltr">y</span> מתחלפים. לא צריך לבדוק כלום — האלגברה דואגת לזה.</p><p><b>k.</b> <span class="mono" dir="ltr">k = n − rank H<sub>X</sub> − rank H<sub>Z</sub></span>, מחושב כאן בדירוג גאוס מעל GF(2). ל-gross code: <span class="mono" dir="ltr">144 − 66 − 66 = 12</span>.</p><p><b>המחיר.</b> checks במשקל 6 עם חיבורים ארוכים; המאמר מראה שגרף Tanner מתפרק לשתי שכבות מישוריות ("thickness 2"). ומדידת check של 6 קיוביטים דורשת מעגל CNOT בעומק 7 — לא מדידות זוגיות. את זה בדיוק Stairway בא לפתור.</p>');
+  F.next();
+  calc();
+  UI.demo.gross = () => { cur = JSON.parse(JSON.stringify(UI.BBP[0])); calc(0); cur = JSON.parse(JSON.stringify(UI.BBP[4])); sel = [4, 2]; calc(4); };
+} });
+
 /* placeholders for levels not built yet (shown as "בקרוב") */
 [
  ['l5', 5, 'Floquet היפרבולי', 'אותו כלל על ריצוף היפרבולי: k גדל עם n.'],
- ['l6', 6, 'קודי BB', 'שני פולינומים קובעים קוד סטטי עם קצב גבוה.'],
  ['l7', 7, 'קודי Stairway', 'מסובבים את ציר הזמן — וקוד BB הופך ל-Floquet.'],
  ['l8', 8, 'ארגז חול', 'לבחור קוד, להזריק שגיאות ולצפות בגלאים.']].forEach(([id, num, title, aha]) => { if (!UI.LEVELS.find(l => l.id === id)) UI.addLevel({ id, num, title, aha }); });
 UI.LEVELS.sort((a, b) => a.num - b.num);
