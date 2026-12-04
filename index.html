@@ -884,7 +884,7 @@ UI.home = function () {
   app.append(g);
   const tot = UI.LEVELS.reduce((a, L) => a + (UI.save.stars[L.id] || 0), 0); app.append(h('div', { class: 'sub', style: 'text-align:center;margin-top:12px', html: '<span class="stars"><span class="on">★</span></span> ' + tot + ' / ' + 3 * UI.LEVELS.length }));
   const mb = h('button', { onclick: () => { UI.mute = !UI.mute; UI.save.mute = UI.mute; UI.store(); mb.textContent = UI.mute ? '🔇 צליל כבוי' : '🔊 צליל פועל'; } }, UI.mute ? '🔇 צליל כבוי' : '🔊 צליל פועל');
-  app.append(h('div', { class: 'row', style: 'margin-top:18px;justify-content:center' }, h('a', { class: 'btn', href: '#credits', style: 'text-decoration:none' }, '📚 לקריאה נוספת'), h('a', { class: 'btn', href: '#test', style: 'text-decoration:none' }, '🧪 בדיקות עצמיות'), mb));
+  app.append(h('div', { class: 'row', style: 'margin-top:18px;justify-content:center' }, h('a', { class: 'btn', href: '#glossary', style: 'text-decoration:none' }, '📖 מילון'), h('a', { class: 'btn', href: '#credits', style: 'text-decoration:none' }, '📚 לקריאה נוספת'), h('a', { class: 'btn', href: '#test', style: 'text-decoration:none' }, '🧪 בדיקות עצמיות'), mb));
   app.append(h('div', { class: 'sub', style: 'text-align:center;font-size:13px;margin-top:10px', html: 'צבעים קבועים: ' + UI.P('X') + ' אדום · ' + UI.P('Y') + ' ירוק · ' + UI.P('Z') + ' כחול. כל מספר במשחק מחושב בדפדפן או מצוטט ממאמר.' }));
 };
 /* ---- test page ---- */
@@ -918,6 +918,32 @@ UI.credits = function () {
   for (const [a, t, j, id, what] of UI.REFS) ul.append(h('li', { html: `<span class="ltr">${a}, <i>${t}</i>, ${j}. <a href="https://arxiv.org/abs/${id}" target="_blank" rel="noopener">arXiv:${id}</a></span><br><span class="sub">${what}</span>` }));
   F.el.append(h('div', { class: 'card' }, ul));
 };
+/* ---- glossary ---- */
+UI.GLOSS = [
+  ['check', 'מדידת Pauli של שני קיוביטים (<span class="mono" dir="ltr">XX</span>, <span class="mono" dir="ltr">YY</span> או <span class="mono" dir="ltr">ZZ</span>) שהלוח חוזר עליה. כל תוצאה בודדת אקראית.', 'שלב 1'],
+  ['ISG — חבורת המייצבים הרגעית', 'כל ה-Pauli-ים שערכם ידוע בוודאות ברגע נתון, בהינתן תוצאות המדידות עד כה. משתנה אחרי כל מדידה: מה שלא מתחלף עם המדידה נזרק, והיא נכנסת. <span class="mono" dir="ltr">k = n − rank(ISG)</span>.', 'Hastings–Haah §1.3'],
+  ['פלקטה', 'מכפלת ה-checks סביב פאה. מתחלפת עם כל ה-checks, ולכן מרגע שנלמדה היא נשארת ב-ISG (ב-honeycomb; ב-CSS honeycomb חלקן נשכחות לסבב אחד).', 'שלבים 1, 2, 4'],
+  ['גלאי (detector)', 'קבוצת תוצאות מדידה שמכפלתן קבועה כשאין רעש. honeycomb: 12 תוצאות. CSS honeycomb: 6. Stairway: 4 (מקומי) ו-32 (גדול).', 'Gidney et al.; Stairway §VI B'],
+  ['חבורת ה-gauge', 'החבורה שנוצרת מכל ה-checks יחד (הם לא מתחלפים זה עם זה). המרכז שלה הוא חבורת המייצבים של "קוד תת־המערכת". ב-honeycomb על טורוס לקוד תת־המערכת יש <span class="mono" dir="ltr">k = 0</span>: הקיוביטים הלוגיים קיימים רק בזכות סדר המדידות.', 'Hastings–Haah, abstract + §1.3'],
+  ['לוגי פנימי', 'מכפלת checks לאורך מעגל שמקיף את המשטח. מתחלף עם כל check ולכן סטטי; שייך למרכז חבורת ה-gauge אבל לעולם לא ל-ISG.', 'Hastings–Haah §1.4'],
+  ['לוגי חיצוני', 'אופרטור לוגי שלא נבנה מ-checks. חייבים להכפיל אותו ב-checks הנוכחיים בכל סבב כדי שיתחלף עם הסבב הבא; הסימן שלו תלוי בהיסטוריית התוצאות.', 'Hastings–Haah §1.4, Fig. 3'],
+  ['Pauli frame', 'ה-Pauli המצטבר של כל השגיאות עד כה. במעגל של מדידות בלבד הוא לא משתנה בין שגיאות; תוצאת מדידה מתהפכת אם ורק אם המדידה לא מתחלפת איתו. כך המשחק מחשב אילו גלאים נדלקים.', ''],
+  ['רשת ZX', 'תיאור של מעגל כגרף של צמתי <span class="mono" dir="ltr">Z</span> וצמתי <span class="mono" dir="ltr">X</span>. צומת עם <span class="mono" dir="ltr">2m</span> רגליים = הטלה של <span class="mono" dir="ltr">m</span> קיוביטים לתת־מרחב דו־ממדי, ואפשר לממש אותו ב-<span class="mono" dir="ltr">m−1</span> מדידות זוגיות מאותו סוג.', 'Bombin et al.; Stairway Fig. 2–3'],
+  ['Floquetification', 'לקרוא רשת ZX של קוד סטטי עם ציר זמן אחר, כך שכל צומת הופך למדידות זוגיות. קוד טורי → CSS honeycomb; קוד 2BGA במשקל 8 → Stairway.', 'Bombin et al. Fig. 9; Stairway §III'],
+  ['קוד BB / 2BGA אבלי', 'קוד CSS עם <span class="mono" dir="ltr">H<sub>X</sub> = [A|B]</span>, <span class="mono" dir="ltr">H<sub>Z</sub> = [Bᵀ|Aᵀ]</span>, כש-<span class="mono" dir="ltr">A, B</span> סכומי הזזות בחבורה אבלית (ב-BB: <span class="mono" dir="ltr">ℤ<sub>ℓ</sub>×ℤ<sub>m</sub></span>). משקל ה-check = מספר המונומים ב-<span class="mono" dir="ltr">A</span> וב-<span class="mono" dir="ltr">B</span> יחד.', 'Bravyi et al. §2; Stairway §II B'],
+  ['time vortex', 'תנאי שפה שמערבבים מרחב וזמן: הווקטורים של <span class="mono" dir="ltr">Λ′</span> ב-Stairway אינם מרחביים טהורים (יש להם רכיב <span class="mono" dir="ltr">j₀</span>).', 'Stairway §III B'],
+  ['EM3', 'מודל רעש למדידות זוגיות: בהסתברות <span class="mono" dir="ltr">p</span> מדידה נכשלת — דה־פולריזציה מלאה על שני הקיוביטים שלה, ובחצי מהמקרים גם התוצאה מתהפכת.', 'Gidney et al.; Stairway §IV A'],
+  ['מרחק משובץ (embedded distance)', 'המרחק של הקוד המשובץ בכל צעד זמן, כששני קיוביטים שנמדדו יחד זה עתה נחשבים קיוביט אפקטיבי אחד. זה ה-<span class="mono" dir="ltr">d</span> שבטבלאות של קודי Floquet.', 'Stairway §IV A'],
+  ['d<sub>circ</sub>', 'מספר התקלות המינימלי במעגל (במודל רעש נתון) שגורם לשגיאה לוגית בלי להדליק אף גלאי. יכול להיות קטן מהמרחק המשובץ: ב-Stairway <span class="mono" dir="ltr">[[288,14]]</span>, <span class="mono" dir="ltr">d<sub>circ</sub> ≤ 7</span> מול <span class="mono" dir="ltr">9 ≤ d ≤ 10</span> (Table I).', 'Stairway §IV A'],
+  ['kd²/n (מדד BPT)', 'לקודים מקומיים בדו־ממד <span class="mono" dir="ltr">kd²/n = O(1)</span> (Bravyi–Poulin–Terhal). honeycomb על טורוס: 1/3. היפרבוליים: גדל כמו <span class="mono" dir="ltr">log²n</span>. המדד שבו Stairway משווה את עצמו.', 'Higgott–Breuckmann §IV; Stairway §I']
+];
+UI.glossary = function () {
+  const F = UI.frame({ title: 'מילון' });
+  F.card('הגדרות קצרות ומדויקות, עם מקור. המונחים באנגלית נשארים כמו במאמרים.');
+  const box = h('div', { class: 'card' });
+  for (const [t, d, src] of UI.GLOSS) box.append(h('div', { style: 'margin:.7em 0', html: '<b style="color:var(--acc)">' + t + '</b><br>' + d + (src ? ' <span class="sub ltr" style="font-size:13px">[' + src + ']</span>' : '') }));
+  F.el.append(box);
+};
 /* ---- router ---- */
 UI.route = function () {
   UI.clearTimers();
@@ -926,6 +952,7 @@ UI.route = function () {
   if (id === 'test') return UI.testPage(false);
   if (id === 'test-full') return UI.testPage(true);
   if (id === 'credits') return UI.credits();
+  if (id === 'glossary') return UI.glossary();
   const L = UI.LEVELS.find(l => l.id === id && l.mount);
   if (L) { try { UI.demo = {}; L.mount(UI.frame(L)); if (demo && UI.demo[demo]) UI.later(UI.demo[demo], 60); } catch (e) { console.error('level error ' + id + ': ' + e.message + '\n' + e.stack); } return; }
   UI.home();
