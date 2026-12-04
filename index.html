@@ -230,6 +230,8 @@ class Tab {
     sr = (cntTot >>> 1) & 1;
     return { m, det: true, out: sr ^ flip, fired: !!(se ^ flip), recs };
   }
+  /* forget all error-frame bits (as if a decoder had accounted for everything seen so far) */
+  clearFrame() { this.e.fill(0); }
   /* apply a Pauli error (sparse) to the state */
   error(sp) { const N = this.N; for (let i = N; i < 2 * N; i++) if (this._anti(i, sp)) { this.r[i] ^= 1; this.e[i] ^= 1; } }
   /* value of sp if it is currently a stabilizer (does not touch the state): {det, out} */
@@ -492,6 +494,21 @@ QE.honeycombDetectors = function (R) {
   }
   return out;
 };
+/* Structural detectors of the CSS honeycomb for the last completed round (colour a, type P): for every hexagon of colour c != a,
+   the three a-edges on its boundary give its P-plaquette; compare with the last P-type round on the third colour b,
+   provided no (c, other type) round came in between (that would have erased the plaquette).  6 outcomes each (Bombin et al. Fig. 9). */
+QE.cssDetectors = function (R) {
+  const cs = R.code, r = R.round - 1, L = cs.schedLabel.length; if (r < 1) return [];
+  const [a, P] = cs.schedLabel[r % L], out = [];
+  for (const hx of cs.hexes) if (hx.c !== a) {
+    const b = 3 - a - hx.c; let r2 = -1;
+    for (let q = r - 1; q >= 0; q--) { const [qa, qP] = cs.schedLabel[q % L]; if (qa === hx.c && qP !== P) break; if (qa === b && qP === P) { r2 = q; break; } }
+    if (r2 < 0) continue;
+    const recs = R.hist.filter(h => (h.round === r || h.round === r2) && hx.edges.includes(cs.checks[h.check].edge)).map(h => h.m);
+    out.push({ hex: hx.id, round: r, prev: r2, P, recs });
+  }
+  return out;
+};
 /* is a set of records a true detector? (member of the GF(2) span of the engine's deterministic record sets) */
 QE.isDetector = function (R, recs) {
   const M = R.tab.nmeas, rows = R.dets.map(d => { const v = new Uint32Array((M + 31) >>> 5); d.recs.forEach(m => { if (m >= 0) QE.flipb(v, m); }); return v; });
@@ -673,6 +690,12 @@ add('CSS honeycomb (rXX,gZZ,bXX,rZZ,gXX,bZZ): k=2; גלאי = 6 תוצאות [Bo
   const cs = QE.cssHoneycombCode(6, 3), R = new QE.Runner(cs, { rng: QE.rng(3) });
   for (let r = 0; r < 12; r++) { R.step(); if (r >= 4) { if (R.tab.analyse().k !== 2) return false; const dd = R.dets.filter(d => d.round === r); if (dd.length !== 6 || Math.min(...dd.map(d => d.recs.length)) !== 6) return false; } }
   return true;
+});
+add('CSS honeycomb: גלאים מבניים (3 קשתות עכשיו × 3 קשתות מאותו סוג על אותו משושה) — 6 בכל סבב, כולם גלאים אמיתיים; שגיאת X בודדת מדליקה 2', () => {
+  const cs = QE.cssHoneycombCode(6, 3), R = new QE.Runner(cs, { rng: QE.rng(5) });
+  for (let r = 0; r < 14; r++) { R.step(); const sd = QE.cssDetectors(R); if (r >= 4 && (sd.length !== 6 || !sd.every(d => d.recs.length === 6 && QE.isDetector(R, d.recs) && !R.parity(d.recs)))) return false; }
+  R.error([[9, 'X']]); let f = 0; for (let r = 0; r < 8; r++) { R.step(); f += QE.cssDetectors(R).filter(d => R.parity(d.recs)).length; }
+  return f === 2;
 });
 add('BB gross code: ℓ=12,m=6, A=x³+y+y², B=y³+x+x² ⇒ n=144, k=12 (rank GF(2)), checks מתחלפים, משקל 6 [Bravyi et al. Table 3]; d=12 מצוטט מהמאמר', () => {
   const g = QE.bb(12, 6, [[3, 0], [0, 1], [0, 2]], [[0, 3], [1, 0], [2, 0]]); return g.n === 144 && g.k === 12 && g.commute && g.weight === 6;
@@ -1252,11 +1275,8 @@ UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, �
 } });
 
 /* ===== Level 5: hyperbolic Floquet codes ===== */
-UI.addLevel({ id: 'l5', num: 5, title: 'Floquet היפרבולי', aha: 'אותו כלל על ריצוף היפרבולי: k גדל עם n.', mount(F) {
-  const h = UI.h, s = UI.s, PA = QE.PAULI, CN = UI.CNAME;
-  const T = QE.tilingCode(QE.BOLZA.faces, QE.BOLZA.col), n = T.n;
-  F.card('אותו ריקוד בדיוק — קשתות ' + UI.P('XX') + ' / ' + UI.P('YY') + ' / ' + UI.P('ZZ') + ', אדום→ירוק→כחול — אבל על ריצוף של <b>מתומנים</b>, שלושה בכל קודקוד. ריצוף כזה לא נכנס במישור שטוח; הוא חי במישור ההיפרבולי (דיסק Poincaré). המספרים על הקודקודים הם שמות הקיוביטים: יש רק <b>16</b>, והם חוזרים שוב ושוב — המשטח סגור (משטח Bolza, גנוס 2).');
-  const steps = F.steps(['לספור: קודקודים, קשתות, פאות — ולחשב <span class="mono" dir="ltr">k = 2 − χ</span>.', 'להריץ את לוח המדידות ולוודא שהמנוע מסכים.', 'לגלות איך <span class="mono" dir="ltr">k</span> גדל עם <span class="mono" dir="ltr">n</span>, ומה המחיר.']);
+UI.makeDisk = function (T) {
+  const s = UI.s;
   /* ---- Poincare disk layout ---- */
   const C = (re, im) => ({ re, im }), add = (a, b) => C(a.re + b.re, a.im + b.im), mul = (a, b) => C(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re), conj = a => C(a.re, -a.im), div = (a, b) => { const d = b.re * b.re + b.im * b.im; return C((a.re * b.re + a.im * b.im) / d, (a.im * b.re - a.re * b.im) / d); };
   const phi = (p, z) => div(add(z, C(-p.re, -p.im)), add(C(1, 0), mul(C(-p.re, p.im), z))), phiInv = (p, w) => div(add(w, p), add(C(1, 0), mul(conj(p), w)));
@@ -1274,14 +1294,23 @@ UI.addLevel({ id: 'l5', num: 5, title: 'Floquet היפרבולי', aha: 'אות�
   const faceOf = new Map(); T.faces.forEach((f, fi) => f.forEach((y, k) => faceOf.set(f[(k + 7) % 8] + ',' + y + ',' + f[(k + 1) % 8], fi)));
   const svg = s('svg', { viewBox: '-312 -312 624 624', style: 'max-height:560px', direction: 'ltr' }), gF = s('g'), gE = s('g'), gQ = s('g');
   svg.append(s('circle', { cx: 0, cy: 0, r: S, fill: '#0d1119', stroke: '#33405c', 'stroke-width': 2 }), gF, gE, gQ);
-  const fEls = T.faces.map(() => []), eEls = T.edges.map(() => []), seenF = new Set(), seenE = new Set();
+  const fEls = T.faces.map(() => []), eEls = T.edges.map(() => []), qEls = []; for (let i = 0; i < T.n; i++) qEls.push([]); const fC = T.faces.map(() => []); const D = {}; const seenF = new Set(), seenE = new Set();
   const eId = new Map(); T.edges.forEach(e => { eId.set(e.q[0] + '-' + e.q[1], e.id); eId.set(e.q[1] + '-' + e.q[0], e.id); });
   nodes.forEach((A, ai) => A.nb.forEach(bi => { if (bi == null) return;
     // trace face starting with directed edge A->B
     const loop = [ai]; let x = ai, y = bi, ok = true; for (let st = 0; st < 7; st++) { loop.push(y); const Yn = nodes[y], i = T.rot[Yn.q].indexOf(nodes[x].q), z = Yn.nb[(i + 1) % 3]; if (z == null) { ok = false; break; } x = y; y = z; } if (ok && y !== ai) ok = false;
-    if (ok && loop.some(i => nodes[i].vis)) { const k = loop.slice().sort((a, b) => a - b).join(','); if (!seenF.has(k)) { seenF.add(k); const fi = faceOf.get(nodes[loop[0]].q + ',' + nodes[loop[1]].q + ',' + nodes[loop[2]].q); let d = 'M' + X(nodes[loop[0]].z).toFixed(1) + ' ' + Y(nodes[loop[0]].z).toFixed(1); for (let i = 0; i < 8; i++) d += arc(nodes[loop[i]].z, nodes[loop[(i + 1) % 8]].z); const el = s('path', { d: d + 'Z', fill: UI.CCOL[T.col[fi]], 'fill-opacity': .06, stroke: 'none' }); gF.append(el); fEls[fi].push(el); } }
+    if (ok && loop.some(i => nodes[i].vis)) { const k = loop.slice().sort((a, b) => a - b).join(','); if (!seenF.has(k)) { seenF.add(k); const fi = faceOf.get(nodes[loop[0]].q + ',' + nodes[loop[1]].q + ',' + nodes[loop[2]].q); let d = 'M' + X(nodes[loop[0]].z).toFixed(1) + ' ' + Y(nodes[loop[0]].z).toFixed(1); for (let i = 0; i < 8; i++) d += arc(nodes[loop[i]].z, nodes[loop[(i + 1) % 8]].z); const el = s('path', { d: d + 'Z', fill: UI.CCOL[T.col[fi]], 'fill-opacity': .06, stroke: 'none' }); gF.append(el); fEls[fi].push(el); let mx = 0, my = 0; loop.forEach(i => { mx += X(nodes[i].z) / 8; my += Y(nodes[i].z) / 8; }); fC[fi].push([mx, my, Math.max(.2, 1 - (mx * mx + my * my) / (S * S))]); } }
     if (ai < bi && (A.vis || nodes[bi].vis)) { const e = eId.get(A.q + '-' + nodes[bi].q); const el = s('path', { d: 'M' + X(A.z).toFixed(1) + ' ' + Y(A.z).toFixed(1) + arc(A.z, nodes[bi].z), fill: 'none', stroke: UI.CCOL[T.edges[e].c], 'stroke-width': 2.5, 'stroke-opacity': .3, 'stroke-linecap': 'round' }); gE.append(el); eEls[e].push(el); } }));
-  nodes.forEach(nd => { if (!nd.vis) return; const r2 = nd.z.re * nd.z.re + nd.z.im * nd.z.im, sc = Math.max(.25, 1 - r2); gQ.append(s('circle', { cx: X(nd.z), cy: Y(nd.z), r: 11 * sc + 1, fill: '#cfd6e4', stroke: '#0a0d13', 'stroke-width': 1 })); if (sc > .32) gQ.append(s('text', { x: X(nd.z), y: Y(nd.z), 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': (12 * sc + 2).toFixed(1), fill: '#0b0e14', 'font-weight': 700, text: String(nd.q) })); });
+  nodes.forEach(nd => { if (!nd.vis) return; const r2 = nd.z.re * nd.z.re + nd.z.im * nd.z.im, sc = Math.max(.25, 1 - r2); const qc = s('circle', { cx: X(nd.z), cy: Y(nd.z), r: 11 * sc + 1, fill: '#cfd6e4', stroke: '#0a0d13', 'stroke-width': 1, style: 'cursor:pointer', onclick: () => { if (D.onQubit) D.onQubit(nd.q); } }); gQ.append(qc); qEls[nd.q].push(qc); if (sc > .32) gQ.append(s('text', { x: X(nd.z), y: Y(nd.z), 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': (12 * sc + 2).toFixed(1), fill: '#0b0e14', 'font-weight': 700, text: String(nd.q) })); });
+  const gT = s('g'); svg.append(gT);
+  return Object.assign(D, { svg, fEls, eEls, qEls, fC, gT });
+};
+UI.addLevel({ id: 'l5', num: 5, title: 'Floquet היפרבולי', aha: 'אותו כלל על ריצוף היפרבולי: k גדל עם n.', mount(F) {
+  const h = UI.h, s = UI.s, PA = QE.PAULI, CN = UI.CNAME;
+  const T = QE.tilingCode(QE.BOLZA.faces, QE.BOLZA.col), n = T.n;
+  F.card('אותו ריקוד בדיוק — קשתות ' + UI.P('XX') + ' / ' + UI.P('YY') + ' / ' + UI.P('ZZ') + ', אדום→ירוק→כחול — אבל על ריצוף של <b>מתומנים</b>, שלושה בכל קודקוד. ריצוף כזה לא נכנס במישור שטוח; הוא חי במישור ההיפרבולי (דיסק Poincaré). המספרים על הקודקודים הם שמות הקיוביטים: יש רק <b>16</b>, והם חוזרים שוב ושוב — המשטח סגור (משטח Bolza, גנוס 2).');
+  const steps = F.steps(['לספור: קודקודים, קשתות, פאות — ולחשב <span class="mono" dir="ltr">k = 2 − χ</span>.', 'להריץ את לוח המדידות ולוודא שהמנוע מסכים.', 'לגלות איך <span class="mono" dir="ltr">k</span> גדל עם <span class="mono" dir="ltr">n</span>, ומה המחיר.']);
+  const D = UI.makeDisk(T), svg = D.svg, fEls = D.fEls, eEls = D.eEls;
   const st = F.stage(); st.append(svg);
   /* ---- counting quiz ---- */
   const qz = h('div', { class: 'card goal' }); F.el.append(qz); let qi = 0;
@@ -1467,9 +1496,81 @@ UI.addLevel({ id: 'l7', num: 7, title: 'קודי Stairway', aha: 'מטים את 
   UI.demo.d = () => { for (let i = 0; i < 16; i++) stepD(); };
 } });
 
-/* placeholders for levels not built yet (shown as "בקרוב") */
-[
- ['l8', 8, 'ארגז חול', 'לבחור קוד, להזריק שגיאות ולצפות בגלאים.']].forEach(([id, num, title, aha]) => { if (!UI.LEVELS.find(l => l.id === id)) UI.addLevel({ id, num, title, aha }); });
+/* ===== Level 8: sandbox ===== */
+UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קוד, להזריק שגיאות ולצפות בגלאים במרחב־זמן.', mount(F) {
+  const h = UI.h, s = UI.s, PA = QE.PAULI;
+  F.card('בוחרים קוד, בוחרים סוג שגיאה, ולוחצים על קיוביט כדי להזריק אותה <b>עכשיו</b>. אחר כך מריצים סבבים: ⚑ מסמן גלאי שנדלק (עם מספר הסבב). למטה: תרשים מרחב־זמן — שורה לכל סבב, עמודה לכל פאה.');
+  const codes = {
+    hc: { nm: 'honeycomb 6×3', make: () => QE.honeycombCode(6, 3), det: QE.honeycombDetectors, view: 'honey' },
+    css: { nm: 'CSS honeycomb 6×3', make: () => QE.cssHoneycombCode(6, 3), det: QE.cssDetectors, view: 'honey' },
+    hyp: { nm: 'היפרבולי (Bolza)', make: () => QE.tilingCode(QE.BOLZA.faces, QE.BOLZA.col), det: QE.honeycombDetectors, view: 'disk' },
+    st: { nm: 'Stairway 192', view: 'stair' }
+  };
+  let key = 'hc', code, R, V, P = 'X', fired, hist, auto = null, errs, stair;
+  const bar = F.row(...Object.keys(codes).map(k => h('button', { 'data-k': k, onclick: () => init(k) }, codes[k].nm)));
+  const st = F.stage(), chips = h('div', { class: 'row' }); F.el.append(chips);
+  const pb = PA.map(p => h('button', { class: 'p' + p.toLowerCase(), onclick: () => { P = p; pb.forEach((b, i) => b.classList.toggle('on', PA[i] === P)); } }, 'שגיאת ' + p));
+  const bStep = h('button', { class: 'pri', onclick: () => step() }, 'סבב הבא ▸'), bAuto = h('button', { onclick: () => { if (auto) { clearInterval(auto); auto = null; bAuto.textContent = '▶ ניגון'; } else { auto = UI.every(step, 600); bAuto.textContent = '⏸ עצירה'; } } }, '▶ ניגון'), bRand = h('button', { onclick: () => inject(Math.floor(Math.random() * (key === 'st' ? stair.code.n : code.n))) }, '🎲 שגיאה אקראית'), bClr = h('button', { onclick: () => init(key) }, 'איפוס');
+  F.row(...pb, bRand); F.row(bStep, bAuto, bClr); pb[0].classList.add('on');
+  const msg = F.msg(), stt = F.stage();
+  F.why('<p><b>מה רואים.</b> הסימולציה היא stabilizer tableau אמיתי עם Pauli frame: שגיאה הופכת כל תוצאת מדידה עתידית שלא מתחלפת איתה; גלאי = מכפלת תוצאות שערכה קבוע בלי רעש. ב-honeycomb: 12 תוצאות (פלקטה עכשיו מול לפני 3 סבבים). ב-CSS honeycomb: 6 תוצאות. ב-Stairway: גלאים מקומיים של 4 תוצאות וגלאים גדולים.</p><p><b>לנסות.</b> (1) אותה שגיאה ב-honeycomb אחרי סבב אדום ואחרי סבב ירוק — מספר הגלאים שונה (2 או 4). (2) ב-CSS honeycomb: ' + UI.P('X') + ' מדליקה רק פלקטות ' + UI.P('Z') + ', ' + UI.P('Y') + ' את שני הסוגים. (3) שתי שגיאות זהות על שני קצות קשת שנמדדה זה עתה — מבטלות זו את זו.</p><p><b>Stairway.</b> כאן אין ציור מרחבי פשוט (7 ממדים…), והגלאים הגדולים (32 תוצאות) לא שוחזרו אחד־אחד. מוצג רק מה שבטוח: האם ומתי תוצאה דטרמיניסטית כלשהי חורגת מהתחזית — כלומר שהשגיאה התגלתה. אחרי גילוי המסגרת מתאפסת (כאילו מפענח טיפל בשגיאה).</p>');
+  function init(k) {
+    key = k; if (auto) { clearInterval(auto); auto = null; bAuto.textContent = '▶ ניגון'; }
+    bar.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.getAttribute('data-k') === k));
+    st.innerHTML = ''; fired = new Map(); hist = []; errs = []; msg.say('');
+    if (k === 'st') { const c = QE.stairway(QE.STAIR.codes['192'].Lam, 8), tab = new QE.Tab(c.n, { signs: false }); stair = { code: c, tab, T: 0, log: [] }; for (let T = 0; T < 16; T++) runStair(true); stair.log = [];
+      st.append(h('div', { class: 'card', html: 'קוד Stairway <span class="mono" dir="ltr">[[192,16,4]]</span> אחרי 16 צעדי חימום. "שגיאה אקראית" מזריקה ' + UI.P(P) + ' על קיוביט אקראי; כל "סבב" הוא צעד זמן אחד (3 תת־צעדים, 192 מדידות).' })); draw(); return; }
+    code = codes[k].make(); R = new QE.Runner(code, {}); for (let i = 0; i < 6; i++) R.step();
+    if (codes[k].view === 'honey') { V = new UI.HoneyView(code, { scale: 60 }); st.append(V.svg); V.on('qubit', inject); }
+    else { V = UI.makeDisk(code); st.append(V.svg); V.onQubit = inject; }
+    draw();
+  }
+  function inject(q) {
+    if (key === 'st') { stair.tab.error([[q, P]]); stair.pending = stair.T; errs.push(1); UI.beep('tick'); msg.say('⚡ ' + UI.P(P) + ' הוזרקה על קיוביט ' + q + ' לפני צעד ' + stair.T + '.', ''); draw(); return; }
+    R.error([[q, P]]); errs.push({ q, P, r: R.round }); UI.beep('tick'); msg.say('⚡ ' + UI.P(P) + ' על קיוביט ' + q + ', אחרי סבב ' + (R.round - 1) + '.', ''); draw();
+  }
+  function runStair(silent) { const c = stair.code; let nf = 0; c.steps[stair.T % 8].forEach(sub => sub.forEach(([Pp, a, b]) => { const r = stair.tab.measure([[a, Pp], [b, Pp]]); if (r.det && r.fired) nf++; }));
+    if (!silent) { if (nf && stair.pending != null) { stair.log.push('צעד ' + stair.T + ': 🔔 השגיאה התגלתה — ' + nf + ' תוצאות דטרמיניסטיות חרגו מהתחזית, ' + (stair.T - stair.pending + 1) + ' צעדים אחרי ההזרקה.'); stair.pending = null; stair.tab.clearFrame(); } else stair.log.push('צעד ' + stair.T + ': ' + (stair.pending != null ? 'עדיין שקט…' : 'שקט.')); }
+    stair.T++; return nf; }
+  function step() {
+    if (key === 'st') { const nf = runStair(); UI.beep(nf ? 'det' : 'tick'); draw(); return; }
+    R.step(); const lab = code.schedLabel ? code.schedLabel[(R.round - 1) % 6] : null; UI.beep(lab ? lab[1] : PA[code.order[(R.round - 1) % 3]]);
+    let nf = 0; const row = [];
+    for (const d of codes[key].det(R)) if (R.parity(d.recs)) { const k2 = d.hex + (d.P || ''); if (!fired.has(k2)) fired.set(k2, { hex: d.hex, P: d.P, rounds: [] }); fired.get(k2).rounds.push(R.round - 1); row.push(d.hex); nf++; }
+    hist.push({ r: R.round - 1, row }); if (nf) UI.later(() => UI.beep('det'), 100); draw();
+  }
+  function draw() {
+    chips.innerHTML = ''; stt.innerHTML = '';
+    if (key === 'st') { chips.append(h('span', { class: 'chip', html: 'צעד <b>' + stair.T + '</b>' }), h('span', { class: 'chip', html: 'שגיאות שהוזרקו: <b>' + errs.length + '</b>' }));
+      stt.append(h('div', { class: 'card', html: stair.log.slice(-10).reverse().map(x => '<div>' + x + '</div>').join('') || '<span class="sub">להזריק שגיאה ולהריץ צעדים.</span>' })); return; }
+    const c = code.schedLabel ? code.schedLabel[(R.round - 1) % 6][0] : code.order[(R.round - 1) % 3], lab = code.schedLabel ? code.schedLabel[(R.round - 1) % 6] : null;
+    const fh = new Map(); for (const f of fired.values()) { if (!fh.has(f.hex)) fh.set(f.hex, []); fh.get(f.hex).push((f.P || '') + f.rounds.join(',')); }
+    if (codes[key].view === 'honey') {
+      code.hexes.forEach(hx => V.hex(hx.id, { fill: lab ? UI.FAM[hx.c] : UI.CCOL[hx.c], 'fill-opacity': fh.has(hx.id) ? .8 : .12, stroke: fh.has(hx.id) ? '#fff' : 'none', 'stroke-width': 2 }));
+      code.edges.forEach(e => V.edge(e.id, { stroke: lab ? (e.c === c ? UI.COL[lab[1]] : UI.FAM[e.c]) : UI.CCOL[e.c], 'stroke-opacity': e.c === c ? 1 : .22, 'stroke-width': e.c === c ? 5 : 3 }));
+      V.clearText(); for (const [id, t] of fh) V.text(V.hexC[id][0], V.hexC[id][1], '⚑' + t.join(' '), { 'font-size': 12, fill: '#0b0e14', 'font-weight': 700 });
+      for (let q = 0; q < code.n; q++) V.qubit(q, { fill: '#cfd6e4', r: 5.5 }); for (const e of errs) V.qubit(e.q, { fill: UI.COL[e.P], r: 9 });
+    } else {
+      code.hexes.forEach(hx => V.fEls[hx.id].forEach(el => { el.setAttribute('fill-opacity', fh.has(hx.id) ? .85 : .12); }));
+      code.edges.forEach(e => V.eEls[e.id].forEach(el => { el.setAttribute('stroke-opacity', e.c === c ? 1 : .25); el.setAttribute('stroke-width', e.c === c ? 5 : 2.5); }));
+      V.gT.innerHTML = ''; for (const [id, t] of fh) for (const [x, y, sc] of V.fC[id]) if (sc > .35) V.gT.append(s('text', { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 16 * sc + 3, fill: '#fff', 'font-weight': 700, text: '⚑' + t.join(' ') }));
+      for (let q = 0; q < code.n; q++) V.qEls[q].forEach(el => el.setAttribute('fill', '#cfd6e4')); for (const e of errs) V.qEls[e.q].forEach(el => el.setAttribute('fill', UI.COL[e.P]));
+    }
+    chips.append(h('span', { class: 'chip', html: 'סבב <b>' + R.round + '</b>' }), h('span', { class: 'chip', html: 'נמדד: <b style="color:' + (lab ? UI.COL[lab[1]] : UI.CCOL[c]) + '">' + (lab ? lab[1] + lab[1] + ' על ' + UI.FAMN[lab[0]] : PA[c] + PA[c]) + '</b>' }), h('span', { class: 'chip', html: 'שגיאות: <b>' + errs.length + '</b>' }), h('span', { class: 'chip', html: 'גלאים שנדלקו: <b>' + [...fired.values()].reduce((a, f) => a + f.rounds.length, 0) + '</b>' }));
+    // space-time strip: rows = rounds (newest on top), columns = faces
+    const rows = hist.slice(-12).reverse(), nf = code.hexes.length, cw = Math.min(26, 560 / nf), svg = s('svg', { viewBox: '0 0 ' + (60 + nf * cw) + ' ' + (22 + Math.max(1, rows.length) * 18), style: 'max-height:260px', direction: 'ltr' });
+    code.hexes.forEach((hx, i) => svg.append(s('rect', { x: 56 + i * cw, y: 2, width: cw - 3, height: 10, rx: 2, fill: lab ? UI.FAM[hx.c] : UI.CCOL[hx.c] })));
+    rows.forEach((rw, j) => { svg.append(s('text', { x: 50, y: 30 + j * 18, 'text-anchor': 'end', 'font-size': 11, fill: '#8d99b0', text: 't=' + rw.r })); code.hexes.forEach((hx, i) => svg.append(s('rect', { x: 56 + i * cw, y: 20 + j * 18, width: cw - 3, height: 14, rx: 3, fill: rw.row.includes(hx.id) ? '#ffd166' : '#1a2130' }))); });
+    stt.append(h('div', { class: 'sub', style: 'font-size:13px' }, 'מרחב־זמן: זמן למעלה, כל עמודה פאה; צהוב = גלאי נדלק'), svg);
+    if (errs.length && [...fired.values()].length) F.stars(Math.min(3, 1 + new Set((UI.save.sb || []).concat([key])).size)), UI.save.sb = [...new Set((UI.save.sb || []).concat([key]))], UI.store();
+  }
+  init('hc');
+  UI.demo.hc = () => { inject(7); for (let i = 0; i < 5; i++) step(); };
+  UI.demo.css = () => { init('css'); P = 'Y'; inject(7); for (let i = 0; i < 7; i++) step(); };
+  UI.demo.hyp = () => { init('hyp'); inject(3); for (let i = 0; i < 5; i++) step(); };
+  UI.demo.st = () => { init('st'); inject(5); for (let i = 0; i < 10; i++) step(); };
+} });
+
 UI.LEVELS.sort((a, b) => a.num - b.num);
 
 window.addEventListener('hashchange', UI.route);
