@@ -1615,29 +1615,29 @@ UI.addLevel({ id: 'l7', num: 7, title: 'קודי Stairway', aha: 'מטים את 
 /* ===== Level 8: sandbox ===== */
 UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קוד, להזריק שגיאות ולצפות בגלאים במרחב־זמן.', mount(F) {
   const h = UI.h, s = UI.s, PA = QE.PAULI;
-  F.card('בוחרים קוד, בוחרים סוג שגיאה, ולוחצים על קיוביט כדי להזריק אותה <b>עכשיו</b>. אחר כך מריצים סבבים: ⚑ מסמן גלאי שנדלק (עם מספר הסבב). למטה: תרשים מרחב־זמן — שורה לכל סבב, עמודה לכל פאה.');
+  F.card('בוחרים קוד, בוחרים סוג שגיאה, ולוחצים על קיוביט כדי להזריק אותה <b>עכשיו</b>. לחיצה על <b>קשת</b> (ברשתות המשושים) = שגיאת מדידה: התוצאה הבאה שלה תירשם הפוכה. אחר כך מריצים סבבים: ⚑ מסמן גלאי שנדלק (עם מספר הסבב). למטה: תרשים מרחב־זמן — שורה לכל סבב, עמודה לכל פאה.');
   const codes = {
     hc: { nm: 'honeycomb 6×3', make: () => QE.honeycombCode(6, 3), det: QE.honeycombDetectors, view: 'honey' },
     css: { nm: 'CSS honeycomb 6×3', make: () => QE.cssHoneycombCode(6, 3), det: QE.cssDetectors, view: 'honey' },
     hyp: { nm: 'היפרבולי (Bolza)', make: () => QE.tilingCode(QE.BOLZA.faces, QE.BOLZA.col), det: QE.honeycombDetectors, view: 'disk' },
     st: { nm: 'Stairway 192', view: 'stair' }
   };
-  let key = 'hc', code, R, V, P = 'X', fired, hist, auto = null, errs, stair;
+  let key = 'hc', code, R, V, P = 'X', fired, hist, auto = null, errs, stair, pendM = new Set(), mErrs = [];
   const bar = F.row(...Object.keys(codes).map(k => h('button', { 'data-k': k, onclick: () => init(k) }, codes[k].nm)));
   const st = F.stage(), chips = h('div', { class: 'row' }); F.el.append(chips);
   const pb = PA.map(p => h('button', { class: 'p' + p.toLowerCase(), onclick: () => { P = p; pb.forEach((b, i) => b.classList.toggle('on', PA[i] === P)); } }, 'שגיאת ' + p));
   const bStep = h('button', { class: 'pri', onclick: () => step() }, 'סבב הבא ▸'), bAuto = h('button', { onclick: () => { if (auto) { clearInterval(auto); auto = null; bAuto.textContent = '▶ ניגון'; } else { auto = UI.every(step, 600); bAuto.textContent = '⏸ עצירה'; } } }, '▶ ניגון'), bRand = h('button', { onclick: () => inject(Math.floor(Math.random() * (key === 'st' ? stair.code.n : code.n))) }, '🎲 שגיאה אקראית'), bClr = h('button', { onclick: () => init(key) }, 'איפוס'), bDec = h('button', { onclick: decode }, '🧠 מפענח lookup');
   F.row(...pb, bRand); F.row(bStep, bAuto, bDec, bClr); pb[0].classList.add('on');
   const msg = F.msg(), stt = F.stage();
-  F.why('<p><b>מה רואים.</b> הסימולציה היא stabilizer tableau אמיתי עם Pauli frame: שגיאה הופכת כל תוצאת מדידה עתידית שלא מתחלפת איתה; גלאי = מכפלת תוצאות שערכה קבוע בלי רעש. ב-honeycomb: 12 תוצאות (פלקטה עכשיו מול לפני 3 סבבים). ב-CSS honeycomb: 6 תוצאות. ב-Stairway: גלאים מקומיים של 4 תוצאות וגלאים גדולים.</p><p><b>לנסות.</b> (1) אותה שגיאה ב-honeycomb אחרי סבב אדום ואחרי סבב ירוק — מספר הגלאים שונה (2 או 4). (2) ב-CSS honeycomb: ' + UI.P('X') + ' מדליקה רק פלקטות ' + UI.P('Z') + ', ' + UI.P('Y') + ' את שני הסוגים. (3) שתי שגיאות זהות על שני קצות קשת שנמדדה זה עתה — מבטלות זו את זו.</p><p><b>מפענח lookup.</b> הכפתור 🧠 מנסה כל שגיאת Pauli בודדת בכל אחד מחמשת גבולות הסבבים האחרונים, מריץ כל אחת מחדש במנוע, ומחזיר את אלה שתבנית הגלאים שלהן זהה לנצפית. זה מפענח מדויק לשגיאה בודדת ולא יותר.</p><p><b>Stairway.</b> כאן אין ציור מרחבי פשוט (7 ממדים…), והגלאים הגדולים (32 תוצאות) לא שוחזרו אחד־אחד. מוצג רק מה שבטוח: האם ומתי תוצאה דטרמיניסטית כלשהי חורגת מהתחזית — כלומר שהשגיאה התגלתה. אחרי גילוי המסגרת מתאפסת (כאילו מפענח טיפל בשגיאה).</p>');
+  F.why('<p><b>מה רואים.</b> הסימולציה היא stabilizer tableau אמיתי עם Pauli frame: שגיאה הופכת כל תוצאת מדידה עתידית שלא מתחלפת איתה; גלאי = מכפלת תוצאות שערכה קבוע בלי רעש. ב-honeycomb: 12 תוצאות (פלקטה עכשיו מול לפני 3 סבבים). ב-CSS honeycomb: 6 תוצאות. ב-Stairway: גלאים מקומיים של 4 תוצאות וגלאים גדולים.</p><p><b>לנסות.</b> (0) שגיאת מדידה על קשת ב-honeycomb: שני המשושים שמשני צדי הקשת נדלקים, כל אחד <i>פעמיים</i> (ערך אחד שגוי בין שני ערכים נכונים) — חתימה שונה משגיאת קיוביט. (1) אותה שגיאה ב-honeycomb אחרי סבב אדום ואחרי סבב ירוק — מספר הגלאים שונה (2 או 4). (2) ב-CSS honeycomb: ' + UI.P('X') + ' מדליקה רק פלקטות ' + UI.P('Z') + ', ' + UI.P('Y') + ' את שני הסוגים. (3) שתי שגיאות זהות על שני קצות קשת שנמדדה זה עתה — מבטלות זו את זו.</p><p><b>מפענח lookup.</b> הכפתור 🧠 מנסה כל שגיאת Pauli בודדת בכל אחד מחמשת גבולות הסבבים האחרונים, מריץ כל אחת מחדש במנוע, ומחזיר את אלה שתבנית הגלאים שלהן זהה לנצפית. זה מפענח מדויק לשגיאה בודדת ולא יותר.</p><p><b>Stairway.</b> כאן אין ציור מרחבי פשוט (7 ממדים…), והגלאים הגדולים (32 תוצאות) לא שוחזרו אחד־אחד. מוצג רק מה שבטוח: האם ומתי תוצאה דטרמיניסטית כלשהי חורגת מהתחזית — כלומר שהשגיאה התגלתה. אחרי גילוי המסגרת מתאפסת (כאילו מפענח טיפל בשגיאה).</p>');
   function init(k) {
     key = k; if (auto) { clearInterval(auto); auto = null; bAuto.textContent = '▶ ניגון'; }
     bar.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.getAttribute('data-k') === k));
-    st.innerHTML = ''; fired = new Map(); hist = []; errs = []; msg.say('');
+    st.innerHTML = ''; fired = new Map(); hist = []; errs = []; pendM = new Set(); mErrs = []; msg.say('');
     if (k === 'st') { const c = QE.stairway(QE.STAIR.codes['192'].Lam, 8), tab = new QE.Tab(c.n, { signs: false }); stair = { code: c, tab, T: 0, log: [] }; for (let T = 0; T < 16; T++) runStair(true); stair.log = [];
       st.append(h('div', { class: 'card', html: 'קוד Stairway <span class="mono" dir="ltr">[[192,16,4]]</span> אחרי 16 צעדי חימום. "שגיאה אקראית" מזריקה ' + UI.P(P) + ' על קיוביט אקראי; כל "סבב" הוא צעד זמן אחד (3 תת־צעדים, 192 מדידות). <a href="#l7">הגרסה המלאה, עם הגלאים המדויקים (4 ו-32 תוצאות) על רשת חצאי־התאים, נמצאת בשלב 7, תחנה ④.</a>' })); draw(); return; }
     code = codes[k].make(); R = new QE.Runner(code, {}); for (let i = 0; i < 6; i++) R.step();
-    if (codes[k].view === 'honey') { V = new UI.HoneyView(code, { scale: 60 }); st.append(V.svg); V.on('qubit', inject); }
+    if (codes[k].view === 'honey') { V = new UI.HoneyView(code, { scale: 60 }); st.append(V.svg); V.on('qubit', inject); V.on('edge', e => { pendM.add(e); UI.beep('tick'); msg.say('📏 שגיאת מדידה: בפעם הבאה שהקשת הזאת תימדד, התוצאה שתירשם תהיה הפוכה (המצב עצמו לא נפגע).', ''); draw(); }); }
     else { V = UI.makeDisk(code); st.append(V.svg); V.onQubit = inject; }
     draw();
   }
@@ -1656,17 +1656,24 @@ UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קו�
       for (let i = 0; i < R.round; i++) { if (i === r0) R2.error([[q, Pp]]); R2.step(); if (i >= r0) for (const d of codes[key].det(R2)) if (R2.parity(d.recs)) got.push(d.hex + (d.P || '') + '@' + i); }
       if (got.sort().join() === obs.join()) sols.push({ q, P: Pp, r: r0 });
     }
+    for (let r0 = Math.max(1, rmin - 4); r0 <= rmin; r0++) for (const id of code.schedule[r0 % code.schedule.length]) {
+      const R2 = new QE.Runner(code, { rec: false, signs: false }); const got = [];
+      for (let i = 0; i < R.round; i++) { R2.step(null, i === r0 ? new Set([id]) : null); if (i >= r0) for (const d of codes[key].det(R2)) if (R2.parity(d.recs)) got.push(d.hex + (d.P || '') + '@' + i); }
+      if (got.sort().join() === obs.join()) sols.push({ m: id, r: r0 });
+    }
     if (!sols.length) { msg.say('🧠 אף שגיאה בודדת לא מסבירה את התבנית (' + obs.length + ' גלאים) — כנראה יש יותר משגיאה אחת, או שהתמונה עוד לא שלמה (להריץ עוד 3 סבבים). מפענח lookup פשוט נשבר כאן; לזה צריך matching.', 'bad'); UI.beep('bad'); return; }
-    const hit = sols.some(x => errs.some(e => e.q === x.q && e.P === x.P && e.r === x.r));
-    msg.say('🧠 נבדקו ' + (code.n * 3 * Math.min(5, rmin)) + ' שגיאות בודדות (' + (Date.now() - t0) + 'ms). <b>' + sols.length + '</b> מהן משחזרות בדיוק את תבנית הגלאים: ' + sols.slice(0, 4).map(x => UI.P(x.P) + ' על קיוביט ' + x.q + ' אחרי סבב ' + (x.r - 1)).join(' · ') + (sols.length > 4 ? ' …' : '') + '. ' + (hit ? 'האמיתית ביניהן ✓. ' : '') + (sols.length > 1 ? 'כולן שקולות עד כדי checks שנמדדים ממילא.' : ''), 'ok'); UI.beep('ok');
-    if (codes[key].view === 'honey') for (const x of sols) V.qubit(x.q, { stroke: '#ffd166', 'stroke-width': 3 });
+    const hit = sols.some(x => x.m != null ? mErrs.some(e => e.check === x.m && e.r === x.r) : errs.some(e => e.q === x.q && e.P === x.P && e.r === x.r));
+    msg.say('🧠 נבדקו כל שגיאות ה-Pauli הבודדות וכל היפוכי המדידה הבודדים ב-5 הסבבים הרלוונטיים. <b>' + sols.length + '</b> מהן משחזרות בדיוק את תבנית הגלאים: ' + sols.slice(0, 4).map(x => x.m != null ? 'תוצאת מדידה הפוכה על קשת (' + code.checks[x.m].q.join(',') + ') בסבב ' + x.r : UI.P(x.P) + ' על קיוביט ' + x.q + ' אחרי סבב ' + (x.r - 1)).join(' · ') + (sols.length > 4 ? ' …' : '') + '. ' + (hit ? 'האמיתית ביניהן ✓. ' : '') + (sols.length > 1 ? 'כולן שקולות עד כדי checks שנמדדים ממילא.' : ''), 'ok'); UI.beep('ok');
+    if (codes[key].view === 'honey') for (const x of sols) if (x.q != null) V.qubit(x.q, { stroke: '#ffd166', 'stroke-width': 3 });
   }
   function runStair(silent) { const c = stair.code; let nf = 0; c.steps[stair.T % 8].forEach(sub => sub.forEach(([Pp, a, b]) => { const r = stair.tab.measure([[a, Pp], [b, Pp]]); if (r.det && r.fired) nf++; }));
     if (!silent) { if (nf && stair.pending != null) { stair.log.push('צעד ' + stair.T + ': 🔔 השגיאה התגלתה — ' + nf + ' תוצאות דטרמיניסטיות חרגו מהתחזית, ' + (stair.T - stair.pending + 1) + ' צעדים אחרי ההזרקה.'); stair.pending = null; stair.tab.clearFrame(); } else stair.log.push('צעד ' + stair.T + ': ' + (stair.pending != null ? 'עדיין שקט…' : 'שקט.')); }
     stair.T++; return nf; }
   function step() {
     if (key === 'st') { const nf = runStair(); UI.beep(nf ? 'det' : 'tick'); draw(); return; }
-    R.step(); const lab = code.schedLabel ? code.schedLabel[(R.round - 1) % 6] : null; UI.beep(lab ? lab[1] : PA[code.order[(R.round - 1) % 3]]);
+    const sched = code.schedule[R.round % code.schedule.length], fl = new Set(sched.filter(id => pendM.has(code.checks[id].edge != null ? code.checks[id].edge : id)));
+    for (const id of fl) { const e = code.checks[id].edge != null ? code.checks[id].edge : id; pendM.delete(e); mErrs.push({ check: id, r: R.round }); }
+    R.step(null, fl); const lab = code.schedLabel ? code.schedLabel[(R.round - 1) % 6] : null; UI.beep(lab ? lab[1] : PA[code.order[(R.round - 1) % 3]]);
     let nf = 0; const row = [];
     for (const d of codes[key].det(R)) if (R.parity(d.recs)) { const k2 = d.hex + (d.P || ''); if (!fired.has(k2)) fired.set(k2, { hex: d.hex, P: d.P, rounds: [] }); fired.get(k2).rounds.push(R.round - 1); row.push(d.hex); nf++; }
     hist.push({ r: R.round - 1, row }); if (nf) UI.later(() => UI.beep('det'), 100); draw();
@@ -1681,7 +1688,7 @@ UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קו�
       code.hexes.forEach(hx => V.hex(hx.id, { fill: lab ? UI.FAM[hx.c] : UI.CCOL[hx.c], 'fill-opacity': fh.has(hx.id) ? .8 : .12, stroke: fh.has(hx.id) ? '#fff' : 'none', 'stroke-width': 2 }));
       code.edges.forEach(e => V.edge(e.id, { stroke: lab ? (e.c === c ? UI.COL[lab[1]] : UI.FAM[e.c]) : UI.CCOL[e.c], 'stroke-opacity': e.c === c ? 1 : .22, 'stroke-width': e.c === c ? 5 : 3 }));
       V.clearText(); for (const [id, t] of fh) V.text(V.hexC[id][0], V.hexC[id][1], '⚑' + t.join(' '), { 'font-size': 12, fill: '#0b0e14', 'font-weight': 700 });
-      for (let q = 0; q < code.n; q++) V.qubit(q, { fill: '#cfd6e4', r: 5.5 }); for (const e of errs) V.qubit(e.q, { fill: UI.COL[e.P], r: 9 });
+      for (let q = 0; q < code.n; q++) V.qubit(q, { fill: '#cfd6e4', r: 5.5, stroke: '#0a0d13', 'stroke-width': 1.5 }); for (const e of errs) V.qubit(e.q, { fill: UI.COL[e.P], r: 9 }); for (const e of pendM) V.edge(e, { 'stroke-dasharray': '3 5', 'stroke-opacity': 1 }); code.edges.forEach(e => { if (!pendM.has(e.id)) V.edge(e.id, { 'stroke-dasharray': 'none' }); });
     } else {
       code.hexes.forEach(hx => V.fEls[hx.id].forEach(el => { el.setAttribute('fill-opacity', fh.has(hx.id) ? .85 : .12); }));
       code.edges.forEach(e => V.eEls[e.id].forEach(el => { el.setAttribute('stroke-opacity', e.c === c ? 1 : .25); el.setAttribute('stroke-width', e.c === c ? 5 : 2.5); }));
@@ -1698,6 +1705,7 @@ UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קו�
   }
   init('hc');
   UI.demo.hc = () => { inject(7); for (let i = 0; i < 5; i++) step(); decode(); };
+  UI.demo.me = () => { V.fire('edge', 10); for (let i = 0; i < 8; i++) step(); decode(); };
   UI.demo.css = () => { init('css'); P = 'Y'; inject(7); for (let i = 0; i < 7; i++) step(); };
   UI.demo.hyp = () => { init('hyp'); inject(3); for (let i = 0; i < 5; i++) step(); };
   UI.demo.st = () => { init('st'); inject(5); for (let i = 0; i < 10; i++) step(); };
