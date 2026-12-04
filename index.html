@@ -391,6 +391,14 @@ QE.STAIR.codes['576'].big = {"X":{"ref":"Z","T":[[-4,[-3,0,0,0,-2,2,2],"Z",2],[-
 QE.stairBig = function (code, T, l, tpl, idx) { // -> list of measurement indices, or null if some are outside the recorded window
   const out = []; for (const [dT, dl, h, op] of tpl) { const ll = code.canon(l.map((x, i) => x + dl[i])); const m = idx.get((T + dT) + '|' + h + ll.join(',') + '|' + op); if (m == null) return null; out.push(m); } return out;
 };
+/* The static weight-8 two-block (BB) code behind a Stairway instance in the template form of Eq. 6:
+   drop j0 from Lambda' -> spatial lattice with j1 of order d1, j2 of order d2 and j_c = a_c j1 + b_c j2 (c=3..6).
+   X check (Fig. 6a legs): L data at 0, -j2, +j6, -j4 ; R data at 0, -j1, +j3, -j5.   Returns {l, m, A, B} for QE.bb. */
+QE.stairStatic = function (Lam) {
+  const l = Lam[0][1], m = Lam[1][2], J = [null, [1, 0], [0, 1]]; for (let c = 3; c <= 6; c++) J[c] = [Lam[c - 1][1], Lam[c - 1][2]];
+  const md = v => [((v[0] % l) + l) % l, ((v[1] % m) + m) % m], neg = v => [-v[0], -v[1]];
+  return { l, m, A: [[0, 0], neg(J[2]), J[6], neg(J[4])].map(md), B: [[0, 0], neg(J[1]), J[3], neg(J[5])].map(md) };
+};
 /* run a pairwise-measurement schedule on a tableau; returns tab */
 QE.runStairway = function (code, tab, T0, T1) {
   for (let T = T0; T < T1; T++) for (const sub of code.steps[T]) for (const [P, a, b] of sub) tab.measure([[a, P], [b, P]]);
@@ -758,6 +766,10 @@ add('Stairway [[192,16,4]]: במצב יציב 48 תוצאות דטרמיניסט
   // local detector in isolation: 8 qubits, one Z half-cell
   const t = new QE.Tab(8, { rec: true }); let last; QE.STAIR.Z.ops.forEach(ops => ops.forEach(([P, a, b]) => { last = t.measure([[a, P], [b, P]]); }));
   return last.det && last.recs.size === 4;
+});
+add('הקוד הסטטי שמאחורי Stairway: קוד BB במשקל 8 על טורוס d₁×d₂ (מ-Λ′ בלי j₀ ומרגלי Fig. 6a) — [[48,16]], [[72,14]], [[144,14]]: אותו k כמו קוד ה-Stairway, ו-n קטן פי 4 (חישוב שלנו; לא מופיע כמספר במאמר)', () => {
+  for (const key of ['192', '288', '576']) { const c = QE.STAIR.codes[key], st = QE.stairStatic(c.Lam), g = QE.bb(st.l, st.m, st.A, st.B); if (!g.commute || g.weight !== 8 || g.k !== c.nkd[1] || 4 * g.n !== c.nkd[0]) return false; }
+  return true;
 });
 function bigTest(key) { return () => {
   const big = QE.STAIR.codes[key].big; if (!big || big.Z.T.length !== 32 || big.X.T.length !== 32) return false;
@@ -1400,7 +1412,8 @@ UI.BBP = [ // presets; A,B as monomials [a,b]=x^a y^b.  [[n,k,d]] and polynomial
   { nm: '[[72,12,6]]', l: 6, m: 6, A: [[3, 0], [0, 1], [0, 2]], B: [[0, 3], [1, 0], [2, 0]], d: '6' },
   { nm: '[[90,8,10]]', l: 15, m: 3, A: [[9, 0], [0, 1], [0, 2]], B: [[0, 0], [2, 0], [7, 0]], d: '10' },
   { nm: '[[108,8,10]]', l: 9, m: 6, A: [[3, 0], [0, 1], [0, 2]], B: [[0, 3], [1, 0], [2, 0]], d: '10' },
-  { nm: 'gross [[144,12,12]]', l: 12, m: 6, A: [[3, 0], [0, 1], [0, 2]], B: [[0, 3], [1, 0], [2, 0]], d: '12' }
+  { nm: 'gross [[144,12,12]]', l: 12, m: 6, A: [[3, 0], [0, 1], [0, 2]], B: [[0, 3], [1, 0], [2, 0]], d: '12' },
+  { nm: 'משקל 8: [[48,16]] (מאחורי Stairway 192)', l: 4, m: 6, A: [[0, 0], [0, 5], [3, 2], [1, 0]], B: [[0, 0], [3, 0], [0, 5], [1, 2]], d: '?', own2: true }
 ];
 UI.addLevel({ id: 'l6', num: 6, title: 'קודי BB', aha: 'שני פולינומים ב-x,y קובעים קוד סטטי עם הרבה קיוביטים לוגיים.', mount(F) {
   const h = UI.h, s = UI.s;
@@ -1418,7 +1431,7 @@ UI.addLevel({ id: 'l6', num: 6, title: 'קודי BB', aha: 'שני פולינו�
     code = QE.bb(cur.l, cur.m, cur.A, cur.B);
     const pre = UI.BBP.find(p => p.l === cur.l && p.m === cur.m && JSON.stringify(p.A) === JSON.stringify(cur.A) && JSON.stringify(p.B) === JSON.stringify(cur.B));
     chips.innerHTML = '';
-    chips.append(h('span', { class: 'chip', html: '<span class="mono" dir="ltr">ℓ×m = ' + cur.l + '×' + cur.m + '</span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">n = 2ℓm = <b>' + code.n + '</b></span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">rank H<sub>X</sub> = ' + code.rankX + ', rank H<sub>Z</sub> = ' + code.rankZ + '</span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">k = n − rank H<sub>X</sub> − rank H<sub>Z</sub> = <b style="color:var(--gold)">' + code.k + '</b></span>' }), h('span', { class: 'chip', html: 'משקל check: <b>' + code.weight + '</b>' }), h('span', { class: 'chip', html: 'מתחלפים: <b>' + (code.commute ? '✓' : '✗') + '</b>' }), h('span', { class: 'chip', html: pre ? 'מרחק <span class="mono" dir="ltr">d = ' + pre.d + '</span> <span class="sub">(' + (pre.own ? 'קוד טורי 6×6, ידוע' : 'מצוטט, Bravyi et al.') + ')</span>' : 'מרחק: <span class="sub">לא חושב</span>' }));
+    chips.append(h('span', { class: 'chip', html: '<span class="mono" dir="ltr">ℓ×m = ' + cur.l + '×' + cur.m + '</span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">n = 2ℓm = <b>' + code.n + '</b></span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">rank H<sub>X</sub> = ' + code.rankX + ', rank H<sub>Z</sub> = ' + code.rankZ + '</span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">k = n − rank H<sub>X</sub> − rank H<sub>Z</sub> = <b style="color:var(--gold)">' + code.k + '</b></span>' }), h('span', { class: 'chip', html: 'משקל check: <b>' + code.weight + '</b>' }), h('span', { class: 'chip', html: 'מתחלפים: <b>' + (code.commute ? '✓' : '✗') + '</b>' }), h('span', { class: 'chip', html: pre ? 'מרחק <span class="mono" dir="ltr">d = ' + pre.d + '</span> <span class="sub">(' + (pre.own ? 'קוד טורי 6×6, ידוע' : pre.own2 ? 'לא חושב; זה הקוד הסטטי שמופע ה-Stairway [[192,16,4]] בנוי ממנו — שלב 7' : 'מצוטט, Bravyi et al.') + ')</span>' : 'מרחק: <span class="sub">לא חושב</span>' }));
     // editor
     ed.innerHTML = ''; ed.append(h('div', { html: '<span class="mono" dir="ltr">A = ' + poly(cur.A) + '</span> &nbsp;·&nbsp; <span class="mono" dir="ltr">B = ' + poly(cur.B) + '</span>', style: 'direction:ltr;text-align:left;font-size:17px;margin-bottom:6px' }));
     for (const [nm, P] of [['A', cur.A], ['B', cur.B]]) P.forEach((t, i) => { const row = h('div', { class: 'row', style: 'direction:ltr;gap:4px;margin:3px 0' }, h('span', { class: 'mono', style: 'width:92px' }, nm + (i + 1) + ' = ' + mono(t)));
@@ -1531,7 +1544,8 @@ UI.addLevel({ id: 'l7', num: 7, title: 'קודי Stairway', aha: 'מטים את 
   const grid = l => { const v = l.slice(); for (let c = 3; c <= 6; c++) { const f = v[c]; if (f) for (let i = 0; i < 7; i++) v[i] += f * Lam[c - 1][i]; } return [((v[1] % d1) + d1) % d1, ((v[2] % d2) + d2) % d2]; }; // (l1 mod d1, l2 mod d2): template form of Eq. 6
   function initD(k) { key = k; const c = ST.codes[k]; Lam = c.Lam; d1 = Lam[0][1]; d2 = Lam[1][2]; code = QE.stairway(Lam, 8); tab = new QE.Tab(code.n, { signs: false }); Tn = 0; sb = 0; kHist = []; posNow = code.pos.map(p => ({ h: p.h, l: p.l.slice(), s: p.s })); opsNow = []; starNow = new Set(); frame = QE.dense([], code.n); pend = null; lpar = new Map(); flags = new Map(); trail = []; idx = new Map(); mflip = []; mgeom = []; mcount = 0; bigNow = null; needMove = false;
     cv.width = d2 * CW + 20; cv.height = d1 * CW + 20; cv.style.maxWidth = (d2 > 6 ? 900 : 640) + 'px'; drawD(); chipD(null); drawK();
-    outD.className = 'msg'; outD.innerHTML = '<span class="mono" dir="ltr">Λ′ = ' + c.Lam.map(r => '(' + r.join(',') + ')').join(' ') + '</span><br>' + (code.n / 8) + ' חצאי־תאים בכל צעד × 8 קיוביטים = <span class="mono" dir="ltr">n = ' + code.n + '</span> (חושב).'; }
+    const sc = QE.stairStatic(Lam), sg = QE.bb(sc.l, sc.m, sc.A, sc.B), mono = ([a, b]) => (a === 0 && b === 0) ? '1' : (a ? 'x' + (a > 1 ? '<sup>' + a + '</sup>' : '') : '') + (b ? 'y' + (b > 1 ? '<sup>' + b + '</sup>' : '') : '');
+    outD.className = 'msg'; outD.innerHTML = '<span class="mono" dir="ltr">Λ′ = ' + c.Lam.map(r => '(' + r.join(',') + ')').join(' ') + '</span><br>' + (code.n / 8) + ' חצאי־תאים בכל צעד × 8 קיוביטים = <span class="mono" dir="ltr">n = ' + code.n + '</span> (חושב).<br><b>הקוד הסטטי שמאחור</b> (מוחקים את <span class="mono" dir="ltr">j₀</span> מ-<span class="mono" dir="ltr">Λ′</span>): קוד BB במשקל 8 על טורוס <span class="mono" dir="ltr">' + sc.l + '×' + sc.m + '</span> — בדיוק הרשת שבציור — עם <span class="mono" dir="ltr">A = ' + sc.A.map(mono).join(' + ') + '</span>, <span class="mono" dir="ltr">B = ' + sc.B.map(mono).join(' + ') + '</span>. חושב: <span class="mono" dir="ltr">[[' + sg.n + ', ' + sg.k + ']]</span>. ה-Stairway שלו: <span class="mono" dir="ltr">[[' + code.n + ', ' + c.nkd[1] + ']]</span> — אותו <span class="mono" dir="ltr">k</span>, פי 4 קיוביטים (כל קיוביט סטטי הופך ל-<span class="mono" dir="ltr">w/2 = 4</span> קווי עולם), ובתמורה אין ancillas ואין מדידה של יותר משני קיוביטים.'; }
   const CW = 104, slotXY = (g, sl) => { const a = 2 * Math.PI * (sl + .5) / 8 - Math.PI / 2; return [10 + g[1] * CW + CW / 2 + 34 * Math.cos(a), 10 + g[0] * CW + CW / 2 + 34 * Math.sin(a)]; };
   function drawD() {
     const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); const cells = new Map();
