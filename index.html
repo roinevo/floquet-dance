@@ -90,6 +90,7 @@ input.speed{width:92px;accent-color:var(--acc)}
 .stsel{stroke:#fff!important;stroke-width:3!important}
 .stlink{animation:dash 1.2s linear infinite}
 @keyframes dash{to{stroke-dashoffset:-20}}
+.heroviz{max-width:230px;margin:4px auto 0;opacity:.95}.heroviz svg{display:block;width:100%;height:auto}
 .route{border-color:#3b3470;background:linear-gradient(180deg,#191a33,#131726);margin-top:14px}
 .routehead{margin-bottom:4px}
 .pathmap{display:block;width:100%;max-width:560px;height:auto;margin:4px auto 2px}
@@ -1218,6 +1219,13 @@ UI.pathMap = function (cur) {
 UI.home = function () {
   const app = document.getElementById('app'); app.innerHTML = '';
   app.append(h('div', { class: 'hero' }, h('div', { class: 'logo' }, 'ריקוד Floquet'), h('div', { class: 'sub' }, 'קודים שנוצרים מתוך סדר המדידות — מ-honeycomb ועד Stairway')));
+  // live mini honeycomb: the real r→g→b schedule on a 3×3 torus (silent)
+  try { const hc = QE.honeycombCode(3, 3), V = new UI.HoneyView(hc, { scale: 40, rotate: false, qr: 4.5, pad: 6 }), R = new QE.Runner(hc, { rec: false }), box = h('div', { class: 'heroviz' }, V.svg); app.append(box);
+    let old = [], cur = [];
+    const tick = () => { R.step(); const r = R.round - 1, c = hc.order[r % 3]; old.forEach(g => g.remove()); old = cur; cur = []; old.forEach(g => g.classList.add('old'));
+      hc.edges.forEach(e => V.edge(e.id, { 'stroke-opacity': e.c === c ? 1 : .2, 'stroke-width': e.c === c ? 4.5 : 2.5 }));
+      R.hist.filter(x => x.round === r).forEach((x, k) => UI.later(() => V.pulseEdge(x.check), 45 * k)); };
+    tick(); UI.every(tick, 1500); } catch (e) { }
   const nx = UI.nextUp(), first = !Object.keys(UI.save.stars).length;
   const route = h('div', { class: 'card route' });
   route.append(h('div', { class: 'routehead', html: first ? '<b>להתחיל כאן.</b> שמונה תחנות, בכל אחת "אהה" אחד. כל תחנה נפתחת במשימה קצרה.' : nx ? '<b>להמשיך מכאן.</b>' : '<b>כל התחנות עברו ✓</b> — ארגז החול פתוח לניסויים.' }), UI.pathMap());
