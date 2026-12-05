@@ -940,7 +940,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = QE; else r
 'use strict';
 const QE = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.QE;
 const T = [];
-const add = (name, fn, heavy) => T.push({ name, fn, heavy: !!heavy, nodeOnly: heavy === 'node' });
+const add = (name, fn, heavy) => T.push({ name, fn, heavy: !!heavy, nodeOnly: heavy === 'node' || heavy === 'x', xheavy: heavy === 'x' }); // heavy: true = slow; 'node' = slow and node only; 'x' = node only, needs --xheavy
 
 add('Pauli: XX,ZZ על אותו זוג מתחלפים; XX(0,1),ZZ(1,2) לא', () => {
   const n = 3, a = QE.dense(QE.P('X0 X1'), n), b = QE.dense(QE.P('Z0 Z1'), n), c = QE.dense(QE.P('Z1 Z2'), n);
@@ -1253,18 +1253,31 @@ add('Pauli web נייד: אותה תבנית (בקואורדינטות ℤ⁷, �
   const r4 = webRun([[-3, 6, 0], [-3, 5, 1]], QE.STAIR4, w4, 20, 9); return r4.ok && r4.n > 0;
 });
 
+/* ---- the static weight-8 codes behind the Stairway instances: distances (ours) ---- */
+function staticCode(key) { const st = QE.stairStatic(QE.STAIR.codes[key].Lam); return QE.bb(st.l, st.m, st.A, st.B); }
+add('הקודים הסטטיים במשקל 8 שמאחורי Stairway — מרחק בחיפוש ממצה (חישוב שלנו): [[48,16,4]] ו-[[72,14,8]] (אין אופרטור לוגי במשקל ≤7, ויש במשקל 8, בשני הסוגים). להשוואה: המרחק המשובץ של Stairway הוא 4 ו-9 — לא אותו מספר, כי Λ′ מפותל בזמן', () => {
+  const a = staticCode('192'), b = staticCode('288'); if (a.n !== 48 || a.k !== 16 || b.n !== 72 || b.k !== 14) return false;
+  for (const [g, h, d] of [[a, 2, 4], [b, 4, 8]]) { if (QE.cssDistExhaust(g.HZ, g.HX, g.n, h).w !== d || QE.cssDistExhaust(g.HX, g.HZ, g.n, h).w !== d) return false; }
+  return QE.cssDistExhaust(b.HZ, b.HX, b.n, 3).w === Infinity && QE.cssDistExhaust(b.HX, b.HZ, b.n, 3).w === Infinity;
+});
+add('הקוד הסטטי [[144,14]] שמאחורי Stairway 576: חיפוש ממצה עד משקל 10 (498,685,189 תת־קבוצות לכל סוג; 4GB, כ-3 דקות) — אין אופרטור לוגי ⇒ d ≥ 11; חיפוש אקראי מוצא משקל 14 ⇒ 11 ≤ d ≤ 14 (להריץ עם --xheavy)', () => {
+  const g = staticCode('576'); if (g.n !== 144 || g.k !== 14) return false;
+  const x = QE.cssDistExhaust(g.HZ, g.HX, g.n, 5), z = QE.cssDistExhaust(g.HX, g.HZ, g.n, 5); if (x.w !== Infinity || z.w !== Infinity || x.subsets !== 498685189) return false;
+  return Math.min(QE.cssLowWeight(g.HZ, g.HX, g.n, 3000, QE.rng(1)).w, QE.cssLowWeight(g.HX, g.HZ, g.n, 3000, QE.rng(2)).w) === 14;
+}, 'x');
+
 QE.tests = T;
 /* run sequentially (async-friendly). log(name, ok, ms) */
 QE.runTests = function (log, heavy, done) {
   let i = 0; const next = () => {
     if (i >= T.length) { if (done) done(); return; }
-    const t = T[i++]; if ((t.heavy && !heavy) || (t.nodeOnly && typeof process === 'undefined')) { log(t.name, null, 0); return setTimeout(next, 0); }
+    const t = T[i++]; if ((t.heavy && !heavy) || (t.nodeOnly && typeof process === 'undefined') || (t.xheavy && !(typeof process !== 'undefined' && process.argv.includes('--xheavy')))) { log(t.name, null, 0); return setTimeout(next, 0); }
     const t0 = Date.now(); let ok = false; try { ok = !!t.fn(); } catch (e) { ok = false; if (typeof console !== 'undefined') console.log('[test] EXC ' + e.message); }
     log(t.name, ok, Date.now() - t0); setTimeout(next, 0);
   }; next();
 };
 if (typeof module !== 'undefined' && module.exports && require.main === module) {
-  QE.runTests((n, ok, ms) => console.log('[test] ' + n + ' ' + (ok === null ? 'SKIP' : ok ? 'OK' : 'FAIL') + ' (' + ms + 'ms)'), process.argv.includes('--heavy'));
+  QE.runTests((n, ok, ms) => console.log('[test] ' + n + ' ' + (ok === null ? 'SKIP' : ok ? 'OK' : 'FAIL') + ' (' + ms + 'ms)'), process.argv.includes('--heavy') || process.argv.includes('--xheavy'));
 }
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -2672,7 +2685,7 @@ UI.addLevel({ id: 'l7', num: 7, title: 'קודי Stairway', aha: 'מטים את 
   }
   F.row(h('button', { class: 'pri', onclick: () => distRun('192') }, 'לחשב עכשיו: 192'), h('button', { onclick: () => distRun('288') }, 'לבדוק את העד: 288'), h('button', { onclick: () => distRun('576') }, 'לבדוק את העד: 576'));
   F.el.append(outX);
-  F.card('<span style="font-size:14px"><b>שתי הסתייגויות.</b> (1) הקריאה שלנו של ההגדרה: מאחדים את הזוגות שנמדדו בתת־הצעד האחרון, ובודקים אחרי כל תת־צעד. ל-192 זה נותן בדיוק את ה-4 של המאמר; אם המאמר בודק רק חלק מהרגעים, הערכים שלו לקודים הגדולים יכולים להיות גבוהים משלנו. (2) בלי האיחוד, במשקל Pauli רגיל, המרחק של ה-ISG בקוד 192 הוא 6 (חיפוש ממצה, ב-<span class="mono" dir="ltr">#test</span>) — ה-4 נובע מספירת זוג שנמדד כתקלה אחת. המרחק ברמת המעגל <span class="mono" dir="ltr">d<sub>circ</sub></span> (מצוטט בהמשך) לא חושב כאן.</span>');
+  F.card('<span style="font-size:14px"><b>הסתייגויות והשוואה.</b> (1) הקריאה שלנו של ההגדרה: מאחדים את הזוגות שנמדדו בתת־הצעד האחרון, ובודקים אחרי כל תת־צעד. ל-192 זה נותן בדיוק את ה-4 של המאמר; אם המאמר בודק רק חלק מהרגעים, הערכים שלו לקודים הגדולים יכולים להיות גבוהים משלנו. (2) בלי האיחוד, במשקל Pauli רגיל, המרחק של ה-ISG בקוד 192 הוא 6 (חיפוש ממצה, ב-<span class="mono" dir="ltr">#test</span>) — ה-4 נובע מספירת זוג שנמדד כתקלה אחת. המרחק ברמת המעגל <span class="mono" dir="ltr">d<sub>circ</sub></span> (מצוטט בהמשך) לא חושב כאן.<br><b>ומה עם הקוד הסטטי שמאחור?</b> חיפוש ממצה (חישוב שלנו) על קודי ה-BB במשקל 8 מתחנה ④: <span class="mono" dir="ltr">[[48,16,4]]</span>, <span class="mono" dir="ltr">[[72,14,8]]</span>, <span class="mono" dir="ltr">[[144,14, 11 ≤ d ≤ 14]]</span>. ב-288 המרחק המשובץ של Stairway (9) <b>אינו</b> המרחק של הקוד הסטטי (8): רק מקומית שתי הרשתות זהות; תנאי השפה <span class="mono" dir="ltr">Λ′</span> מפותלים בזמן (לכל וקטור יש רכיב <span class="mono" dir="ltr">j₀</span>), כך שקוד ה-Stairway איננו פשוט "המעגל של הקוד הסטטי".</span>');
 
   /* ---------- E: comparison (all numbers quoted) ---------- */
   F.card('<b>מה הרווחנו?</b> מדד BPT: <span class="mono" dir="ltr">kd²/n</span> (גבוה = יותר מידע מוגן לקיוביט). כל המספרים בטבלה מצוטטים מהמאמרים (<span class="mono" dir="ltr">kd²/n</span> של השורה <span class="mono" dir="ltr">[[256,10,4]]</span> חושב מהפרמטרים: 10·16/256). שתי שורות ה-256 הן קודים שונים: Bolza מעודן (<span class="mono" dir="ltr">k=4</span>) והקוד שמולו Stairway משווה ב-Fig. 9 (<span class="mono" dir="ltr">k=10</span>).');
