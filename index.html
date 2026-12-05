@@ -1400,8 +1400,8 @@ UI.focus = function (el, opts) {
 };
 /* debug (#lX~ovf): report elements wider than the viewport */
 UI.ovfCheck = function () {
-  document.documentElement.style.width = '390px'; document.body.style.overflowX = 'hidden'; const W = 390, bad = [];
-  document.querySelectorAll('#app *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width > 0 && (r.right > W + 1 || r.left < -1) && !(e.closest && e.closest('svg') && e.tagName !== 'svg')) bad.push(e.tagName + '.' + (e.className && e.className.baseVal != null ? e.className.baseVal : e.className) + ' ' + Math.round(r.left) + '..' + Math.round(r.right)); });
+  document.documentElement.style.width = '390px'; document.body.style.overflowX = 'hidden'; const W = 390, bad = [], B = document.getElementById('app').getBoundingClientRect(), L0 = B.right - 390;
+  document.querySelectorAll('#app *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width > 0 && (r.right > L0 + W + 1 || r.left < L0 - 1) && !(e.closest && e.closest('svg') && e.tagName !== 'svg')) bad.push(e.tagName + '.' + (e.className && e.className.baseVal != null ? e.className.baseVal : e.className) + ' ' + Math.round(r.left - L0) + '..' + Math.round(r.right - L0)); });
   console.log('[ovf] W=' + W + ' scrollW=' + document.documentElement.scrollWidth + ' n=' + bad.length + ' ' + bad.slice(0, 6).join(' | '));
 };
 })();
