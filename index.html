@@ -1770,6 +1770,13 @@ UI.addLevel({ id: 'l2', num: 2, title: 'ה-honeycomb', aha: 'אחרי כל סב�
   function finishRound(ctx) {
     let nf = 0; for (const d of QE.honeycombDetectors(R)) if (R.parity(d.recs)) { if (!fired.has(d.hex)) fired.set(d.hex, []); fired.get(d.hex).push(R.round - 1); nf++; }
     const a = draw();
+    if (!hunt) { const r = R.round - 1, cn = c => '<b style="color:' + UI.CCOL[c] + '">' + CN[c] + '</b>', col = c => hc.order[c % 3];
+      const N = ['סבב ' + cn(col(0)) + ': 18 תוצאות ±, כל אחת אקראית. עוד אף משושה לא קיבל 6 תוצאות.',
+        'סבב ' + cn(col(1)) + ': כל משושה ' + cn(col(2)) + ' מוקף 3 קשתות ' + cn(col(0)) + ' ו-3 ' + cn(col(1)) + ' — כולן נמדדו ⇒ הפלקטה שלו ידועה (± במרכז).',
+        'סבב ' + cn(col(2)) + ': עכשיו גם המשושים ה' + CN[col(0)] + 'ים ידועים. <span class="mono" dir="ltr">k</span> יורד.',
+        null,
+        'הפלקטות ה' + CN[col(2)] + 'ות חושבו <b>שוב</b>, מתוצאות חדשות ואקראיות — ויצא אותו ± כמו בסבב 1. זה גלאי: 12 תוצאות, ובלי שגיאות הוא תמיד שקט.'];
+      if (r < N.length && N[r]) msg.say(N[r], ''); }
     if (steps.get() === 0 && a.k === 2) { steps.set(1); F.stars(1); msg.say('k = 2: שני קיוביטים לוגיים, בלי שאף מדידה "הגדירה" אותם. הם נולדו מהסדר. לשים לב: כל משושה מקבל שוב ושוב <b>אותו</b> ±.', 'ok'); }
     if (showSuper) { superRounds++; if (steps.get() === 1 && superRounds >= 3) { steps.set(2); msg.say('שלוש רשתות־על, אחת לכל צבע. אותו מצב קוונטי, שלוש "תחפושות" של קוד טורי. עכשיו: 🎯 ציד שגיאות.', 'ok'); } }
     if (hunt && hunt.wait > 0) { hunt.wait--; if (hunt.wait === 0) askGuess(); }
@@ -1823,6 +1830,7 @@ UI.addLevel({ id: 'l2', num: 2, title: 'ה-honeycomb', aha: 'אחרי כל סב�
   const run = k => { for (let i = 0; i < k; i++) seq.stepRound(); };
   UI.demo.k2 = () => run(5);
   UI.demo.play = () => seq.play();
+  UI.demo.r2 = () => run(2); UI.demo.r5 = () => run(5);
   UI.demo.st = () => { run(9); bST.click(); const d = [...stBox.querySelectorAll('circle[style*=pointer]')]; if (d.length) d[d.length - 1].dispatchEvent(new MouseEvent('click')); };
   UI.demo.playsup = () => { bSup.click(); seq.play(); };
   UI.demo.mid = () => { run(4); for (let i = 0; i < 7; i++) seq.stepOne(); };
@@ -2094,7 +2102,7 @@ UI.makeDisk = function (T) {
 UI.addLevel({ id: 'l5', num: 5, title: 'Floquet היפרבולי', aha: 'אותו כלל על ריצוף היפרבולי: k גדל עם n.', mount(F) {
   const h = UI.h, s = UI.s, PA = QE.PAULI, CN = UI.CNAME;
   const T = QE.tilingCode(QE.BOLZA.faces, QE.BOLZA.col), n = T.n;
-  F.card('אותו ריקוד בדיוק — קשתות ' + UI.P('XX') + ' / ' + UI.P('YY') + ' / ' + UI.P('ZZ') + ', אדום→ירוק→כחול — אבל על ריצוף של <b>מתומנים</b>, שלושה בכל קודקוד. ריצוף כזה לא נכנס במישור שטוח; הוא חי במישור ההיפרבולי (דיסק Poincaré). המספרים על הקודקודים הם שמות הקיוביטים: יש רק <b>16</b>, והם חוזרים שוב ושוב — המשטח סגור (משטח Bolza, גנוס 2).');
+  F.card('אותו ריקוד — ' + UI.P('XX') + ' / ' + UI.P('YY') + ' / ' + UI.P('ZZ') + ', אדום→ירוק→כחול — על ריצוף <b>מתומנים</b>, שלושה בכל קודקוד. במישור שטוח הוא לא נכנס; כאן הוא מצויר בדיסק Poincaré.<br>יש רק <b>16</b> קיוביטים (המספרים חוזרים): המשטח סגור — משטח Bolza, גנוס 2. בהמשך: משטח שני, ועידון semi-hyperbolic.');
   const steps = F.steps(['לספור: קודקודים, קשתות, פאות — ולחשב <span class="mono" dir="ltr">k = 2 − χ</span>.', 'להריץ את לוח המדידות ולוודא שהמנוע מסכים.', 'לגלות איך <span class="mono" dir="ltr">k</span> גדל עם <span class="mono" dir="ltr">n</span>, ומה המחיר.']);
   const D = UI.makeDisk(T), svg = D.svg, fEls = D.fEls, eEls = D.eEls;
   const st = F.stage(); st.append(svg);
@@ -2249,7 +2257,7 @@ UI.addLevel({ id: 'l6', num: 6, title: 'קודי BB', aha: 'שני פולינו�
 /* ===== Level 7: Stairway codes (Jacoby, Retzker, Pastawski, arXiv:2603.00228) ===== */
 UI.addLevel({ id: 'l7', num: 7, title: 'קודי Stairway', aha: 'מטים את ציר הזמן ברשת ה-ZX של קוד BB — ומקבלים קוד Floquet ממדידות זוגיות בלבד.', mount(F) {
   const h = UI.h, s = UI.s, ST = QE.STAIR;
-  F.card('בשלב 4 הטינו את הזמן של הקוד הטורי וקיבלנו CSS honeycomb. <b>Stairway</b> עושה אותו דבר לקודים עם קצב גבוה ממשפחת BB (ובאופן כללי 2BGA אבליים): רשת ה-ZX של הקוד חיה ב-<span class="mono" dir="ltr">w−1</span> ממדים, מטים את הזמן, וכל צומת מתפרק למדידות ' + UI.P('XX') + ' / ' + UI.P('ZZ') + '.<br>ארבע תחנות: למה משקל 8 · חצי־תא · המדרגות · הקוד כולו.');
+  F.card('בשלב 4 הטינו את הזמן של הקוד הטורי וקיבלנו CSS honeycomb. <b>Stairway</b> עושה אותו דבר לקודי BB (ובאופן כללי 2BGA אבליים): מטים את הזמן ברשת ה-ZX שלהם, וכל צומת מתפרק למדידות ' + UI.P('XX') + ' / ' + UI.P('ZZ') + '.<br>חמש תחנות: למה משקל 8 · חצי־תא · המדרגות · הקוד כולו · המרחק.');
   const steps = F.steps(['למצוא איזה משקל <span class="mono" dir="ltr">w</span> מאפשר לפרק את כל הצמתים לזוגות.', 'להריץ חצי־תא: 8 קיוביטים, 8 מדידות זוגיות, 3 תת־צעדים — ולמצוא את הגלאי המקומי.', 'לטפס 8 מדרגות עם קיוביט אחד.', 'להריץ קוד Stairway שלם ולראות את <span class="mono" dir="ltr">k</span> מתייצב.']);
   const done = new Set(); const mark = i => { done.add(i); let c = 0; while (done.has(c)) c++; steps.set(c); F.stars(done.size >= 4 ? 3 : done.size >= 2 ? 2 : 1); };
 
@@ -2451,7 +2459,7 @@ UI.addLevel({ id: 'l7', num: 7, title: 'קודי Stairway', aha: 'מטים את 
 /* ===== Level 8: sandbox ===== */
 UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קוד, להזריק שגיאות ולצפות בגלאים במרחב־זמן.', mount(F) {
   const h = UI.h, s = UI.s, PA = QE.PAULI;
-  F.card('בוחרים קוד, בוחרים סוג שגיאה, ולוחצים על קיוביט כדי להזריק אותה <b>עכשיו</b>. לחיצה על <b>קשת</b> (ברשתות המשושים) = שגיאת מדידה: התוצאה הבאה שלה תירשם הפוכה. אחר כך מריצים סבבים: ⚑ מסמן גלאי שנדלק (עם מספר הסבב). <b>🧩 מפענח matching</b> מתאים את הגלאים בזוגות ובודק אם התיקון נכון. למטה: תרשים מרחב־זמן — שורה לכל סבב, עמודה לכל פאה.');
+  F.card('לבחור קוד וסוג שגיאה, וללחוץ על קיוביט כדי להזריק אותה <b>עכשיו</b> (לחיצה על קשת = שגיאת מדידה). להריץ סבבים ולצפות בגלאים ⚑.<br><b>🧩 מפענח matching</b> מתאים את הגלאים בזוגות במרחב־זמן ובודק אם התיקון נכון. למטה: שלושה אתגרים ו-🪜 סולם מרחק.');
   const codes = {
     hc: { nm: 'honeycomb 6×3', make: () => QE.honeycombCode(6, 3), det: QE.honeycombDetectors, view: 'honey' },
     hc6: { nm: 'honeycomb 6×6', make: () => QE.honeycombCode(6, 6), det: QE.honeycombDetectors, view: 'honey', scale: 40 },
@@ -2576,7 +2584,7 @@ UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קו�
       + '<div class="sub" style="font-size:13px;margin-top:6px">הערה: זה מרחק לשגיאות קיוביט ברגע אחד. עם שגיאות מדידה ושגיאות בזמנים שונים במעגל הוא יכול רק לקטון (ר\' <span class="mono" dir="ltr">d<sub>circ</sub></span> ב<a href="#glossary">מילון</a>). שורה אחרונה בטבלה: הלולאה כולה — אין גלאים, וה"הסבר" הקל ביותר הוא "לא קרה כלום".</div>' }));
     hintOn = true; bHint.classList.add('on'); draw();
     for (const [q, Pp] of best.faults) V.qubit(q, { fill: UI.COL[Pp], r: 9, 'fill-opacity': 1 }); if (best.halves) { for (const [q] of best.halves[0]) V.qubit(q, { stroke: '#ffd166', 'stroke-width': 5 }); for (const [q] of best.halves[1]) V.qubit(q, { stroke: '#fff', 'stroke-width': 5 }); }
-    UI.beep('ok'); lad.scrollIntoView({ block: 'nearest' });
+    UI.beep('ok'); if (UI.focus) UI.focus(lad); else lad.scrollIntoView({ block: 'nearest' });
   }
   function runStair(silent, Tforce) { const c = stair.code, T = Tforce != null ? Tforce : stair.T, fr = stair.frame, lp = new Map();
     c.steps[T].forEach((sub, si) => sub.forEach(([Pp, a, b, k2, hh, op]) => { const fl = Pp === 'X' ? QE.getb(fr.z, a) ^ QE.getb(fr.z, b) : QE.getb(fr.x, a) ^ QE.getb(fr.x, b); stair.idx.set(T + '|' + k2 + '|' + op, stair.m); stair.flip[stair.m++] = fl; if ((hh === 'Z') === (Pp === 'X')) lp.set(k2, (lp.get(k2) || 0) ^ fl); }));
@@ -2613,7 +2621,7 @@ UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קו�
     }
     if (mt) { const honey = codes[key].view === 'honey';
       const tag = new Map(); mt.pairs.forEach((p, i) => { for (const e of [mt.ev[p.a], mt.ev[p.b]]) { if (!tag.has(e.hex)) tag.set(e.hex, new Set()); tag.get(e.hex).add(i); } });
-      for (const [hex, set] of tag) { const txt = [...set].map(i => i < 20 ? String.fromCharCode(0x2460 + i) : '#').join(''); if (honey) V.text(V.hexC[hex][0], V.hexC[hex][1] + 17, txt, { 'font-size': 15, fill: '#fff', 'font-weight': 800, stroke: '#0b0e14', 'stroke-width': .5 }); else for (const [x, y, sc] of V.fC[hex]) if (sc > .35) V.gT.append(s('text', { x, y: y + 22 * sc, 'text-anchor': 'middle', 'font-size': 15 * sc + 3, fill: '#ffd166', 'font-weight': 800, text: txt })); }
+      for (const [hex, set] of tag) { const txt = [...set].map(i => i < 20 ? String.fromCharCode(0x2460 + i) : '#').join(''); if (honey) V.text(V.hexC[hex][0] + (V.rot ? 17 : 0), V.hexC[hex][1] + (V.rot ? 0 : 17), txt, { 'font-size': 15, fill: '#fff', 'font-weight': 800, stroke: '#0b0e14', 'stroke-width': .5 }); else for (const [x, y, sc] of V.fC[hex]) if (sc > .35) V.gT.append(s('text', { x, y: y + 22 * sc, 'text-anchor': 'middle', 'font-size': 15 * sc + 3, fill: '#ffd166', 'font-weight': 800, text: txt })); }
       for (const f of mt.corr) { if (honey) V.qubit(f.q, { stroke: '#fff', 'stroke-width': 3, r: 8 }); else V.qEls[f.q].forEach(el => { el.setAttribute('stroke', '#fff'); el.setAttribute('stroke-width', 3.5); }); } }
     else if (codes[key].view === 'disk') for (let q = 0; q < code.n; q++) V.qEls[q].forEach(el => { el.setAttribute('stroke', '#0a0d13'); el.setAttribute('stroke-width', 1); });
     chips.append(h('span', { class: 'chip', html: 'סבב <b>' + R.round + '</b>' }), h('span', { class: 'chip', html: 'נמדד: <b style="color:' + (lab ? UI.COL[lab[1]] : UI.CCOL[c]) + '">' + (lab ? lab[1] + lab[1] + ' על ' + UI.FAMN[lab[0]] : PA[c] + PA[c]) + '</b>' }), h('span', { class: 'chip', html: 'שגיאות: <b>' + errs.length + '</b>' }), h('span', { class: 'chip', html: 'גלאים שנדלקו: <b>' + [...fired.values()].reduce((a, f) => a + f.rounds.length, 0) + '</b>' }));
