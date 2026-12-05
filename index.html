@@ -879,6 +879,17 @@ QE.liftEmbedded = function (mg, pairs, f, P) {
   const partner = new Map(); for (const [a, b, PP] of pairs) { partner.set(a, [b, PP]); partner.set(b, [a, PP]); }
   const out = []; for (const i of f) { const q = mg.keep[i]; out.push(q); const pr = partner.get(q); if (pr && pr[1] !== P) out.push(pr[0]); } return out.sort((a, b) => a - b);
 };
+/* Direct circuit check of an embedded logical operator as a fault: run to step 16 / sub-step `sub`, apply the P-type operator on qubits qs
+   (in the EM3 picture: one two-qubit fault per just-measured pair it touches, App. C), then run `more` further steps.
+   Returns {det: number of deterministic outcomes seen afterwards, fired: how many of them flipped, dirty: is the final frame changed}.
+   fired = 0 and dirty = true  <=>  an undetected logical fault. */
+QE.stairFaultCheck = function (code, sub, qs, P, more) {
+  more = more || 12; const tab = new QE.Tab(code.n, { signs: false }); QE.runStairway(code, tab, 0, 16); let det = 0, fired = 0;
+  const run = (T, s0, s1) => { for (let si = s0; si < s1; si++) for (const [PP, a, b] of code.steps[T][si]) { const r = tab.measure([[a, PP], [b, PP]]); if (r.det) { det++; if (r.fired) fired++; } } };
+  run(16, 0, sub + 1); det = 0; fired = 0; tab.error(qs.map(q => [q, P])); run(16, sub + 1, code.steps[16].length); for (let T = 17; T < 17 + more; T++) run(T, 0, code.steps[T].length);
+  let dirty = false; for (let i = tab.N; i < 2 * tab.N; i++) if (tab.e[i]) { dirty = true; break; }
+  return { det, fired, dirty };
+};
 /* Explicit light logical operators of the embedded codes of the larger instances, found offline by random information-set search
    (work/a_wit.js, QE.cssLowWeight) and re-verified in #test: P-type operator on physical qubits q (worldline indices of QE.stairway),
    at step 16 after sub-step `sub`; w = number of effective qubits it touches.  They are upper bounds on the embedded distance.
@@ -1265,6 +1276,17 @@ add('הקוד הסטטי [[144,14]] שמאחורי Stairway 576: חיפוש ממ
   const x = QE.cssDistExhaust(g.HZ, g.HX, g.n, 5), z = QE.cssDistExhaust(g.HX, g.HZ, g.n, 5); if (x.w !== Infinity || z.w !== Infinity || x.subsets !== 498685189) return false;
   return Math.min(QE.cssLowWeight(g.HZ, g.HX, g.n, 3000, QE.rng(1)).w, QE.cssLowWeight(g.HX, g.HZ, g.n, 3000, QE.rng(2)).w) === 14;
 }, 'x');
+
+/* ---- embedded logicals as circuit faults ---- */
+add('Stairway [[192,16,4]]: האופרטור הלוגי המשובץ במשקל 4 כתקלה במעגל (תקלת EM3 אחת לכל זוג שנמדד, נספח C): מוזרק אחרי כל אחד מ-3 תתי־הצעדים — אף תוצאה דטרמיניסטית ב-12 הצעדים הבאים לא מתהפכת, והמידע הלוגי משתנה ⇒ d_circ ≤ 4 [Table I: d_circ = 4]; ביקורת: שגיאת קיוביט בודדת כן מתגלה', () => {
+  const code = QE.stairway(QE.STAIR.codes['192'].Lam, 30);
+  for (let sub = 0; sub < 3; sub++) { const m = QE.stairMoment(code, sub), dX = QE.cssMinWeight(m.mg.HZ, m.mg.HX, m.mg.n), dZ = QE.cssMinWeight(m.mg.HX, m.mg.HZ, m.mg.n), [r, P] = dX.w <= dZ.w ? [dX, 'X'] : [dZ, 'Z'];
+    const c = QE.stairFaultCheck(code, sub, QE.liftEmbedded(m.mg, m.pairs, r.f, P), P); if (c.fired !== 0 || !c.dirty || c.det < 500) return false; }
+  return QE.stairFaultCheck(code, 0, [5], 'X').fired > 0;
+});
+function witFault(key) { return () => { const code = QE.stairway(QE.STAIR.codes[key].Lam, 30); return QE.STAIR.codes[key].dWit.every(w => { const c = QE.stairFaultCheck(code, w.sub, w.q, w.P); return c.fired === 0 && c.dirty && c.det > 500; }); }; }
+add('Stairway [[288,14,9]]: שני האופרטורים המפורשים (9 ו-10 קיוביטים אפקטיביים) כתקלות במעגל — לא מתגלים ומשנים את המידע הלוגי ⇒ d_circ ≤ 9 (במאמר, עם תקלות בזמנים שונים: ≤ 7)', witFault('288'), true);
+add('Stairway [[576,14,≤18]]: האופרטורים המפורשים (18 קיוביטים אפקטיביים) כתקלות במעגל — לא מתגלים ⇒ d_circ ≤ 18 (במאמר: ≤ 14)', witFault('576'), true);
 
 QE.tests = T;
 /* run sequentially (async-friendly). log(name, ok, ms) */
@@ -2672,12 +2694,16 @@ UI.addLevel({ id: 'l7', num: 7, title: 'קודי Stairway', aha: 'מטים את 
         for (let sub = 0; sub < 3; sub++) { const m = QE.stairMoment(cd, sub), dX = QE.cssMinWeight(m.mg.HZ, m.mg.HX, m.mg.n), dZ = QE.cssMinWeight(m.mg.HX, m.mg.HZ, m.mg.n), f = w => w === Infinity ? '> 4' : '= ' + w;
           lines.push('אחרי תת־צעד ' + (sub + 1) + ': <span class="mono" dir="ltr">' + m.mg.n + '</span> קיוביטים אפקטיביים, <span class="mono" dir="ltr">k = ' + m.mg.k + '</span>, הלוגי הקל ביותר: <span class="mono" dir="ltr">d<sub>X</sub> ' + f(dX.w) + ', d<sub>Z</sub> ' + f(dZ.w) + '</span>');
           const [r, P] = dX.w <= dZ.w ? [dX, 'X'] : [dZ, 'Z']; wits.push({ sub, P, q: QE.liftEmbedded(m.mg, m.pairs, r.f, P), pairs: m.pairs }); }
+        const cd30 = QE.stairway(ST.codes[k].Lam, 30), fc = wits.map(wt => QE.stairFaultCheck(cd30, wt.sub, wt.q, wt.P)), fOK = fc.every(c => c.fired === 0 && c.dirty);
+        lines.push('בדיקה ישירה במעגל: כל אחד משלושת האופרטורים הוזרק כ-4 תקלות (אחת לכל זוג) — ' + (fOK ? 'אף אחת מ-<span class="mono" dir="ltr">' + fc[0].det + '</span> התוצאות הדטרמיניסטיות ב-12 הצעדים הבאים לא התהפכה, והמידע הלוגי השתנה ⇒ <span class="mono" dir="ltr">d<sub>circ</sub> ≤ 4</span> (במאמר: <span class="mono" dir="ltr">d<sub>circ</sub> = 4</span>)' : 'נכשלה ✗'));
         let dPh = Infinity; for (let sub = 0; sub < 3; sub++) { const c = QE.stairMoment(cd, sub).css; dPh = Math.min(dPh, QE.cssDistExhaust(c.HZ, c.HX, c.n, 3).w, QE.cssDistExhaust(c.HX, c.HZ, c.n, 3).w); }
         lines.push('בלי לאחד זוגות (משקל Pauli רגיל, חיפוש ממצה עד 6): <span class="mono" dir="ltr">d = ' + dPh + '</span>');
         outX.className = 'msg ok'; outX.innerHTML = lines.join('<br>') + '<br><b>מרחק משובץ = 4</b>, כמו ב-Table I. בציור: הלוגי הקל (זהב) אחרי כל תת־צעד — 4 זוגות שנמדדו זה עתה (8 קיוביטים פיזיים). על זוג שנמדד ב-' + UI.P('XX') + ', האופרטור ' + UI.P('ZZ') + ' מתחלף עם המדידה ונספר כתקלה אחת.';
       } else {
         let ok = true; for (const wt of ST.codes[k].dWit) { const m = QE.stairMoment(cd, wt.sub), good = QE.cssIsLogical(m.css, wt.q, wt.P) && QE.embeddedWeight(wt.q, m.pairs) === wt.w; ok = ok && good;
           lines.push('אחרי תת־צעד ' + (wt.sub + 1) + ': אופרטור ' + UI.P(wt.P) + ' על ' + wt.q.length + ' קיוביטים פיזיים = <span class="mono" dir="ltr">' + wt.w + '</span> אפקטיביים — ' + (good ? 'מתחלף עם כל ה-ISG ואינו בתוכו ✓' : 'נכשל ✗')); wits.push({ sub: wt.sub, P: wt.P, q: wt.q, pairs: m.pairs }); }
+        const cd30 = QE.stairway(ST.codes[k].Lam, 30), fc = ST.codes[k].dWit.map(wt => QE.stairFaultCheck(cd30, wt.sub, wt.q, wt.P)), fOK = fc.every(c => c.fired === 0 && c.dirty), wMin = Math.min(...ST.codes[k].dWit.map(wt => wt.w)); ok = ok && fOK;
+        lines.push('בדיקה ישירה במעגל: האופרטורים הוזרקו כתקלות (אחת לכל קיוביט אפקטיבי) — ' + (fOK ? 'אף אחת מ-<span class="mono" dir="ltr">' + fc[0].det + '</span> התוצאות הדטרמיניסטיות ב-12 הצעדים הבאים לא התהפכה, והמידע הלוגי השתנה ⇒ <span class="mono" dir="ltr">d<sub>circ</sub> ≤ ' + wMin + '</span> (המאמר מצא שילוב קל יותר, עם תקלות בזמנים שונים: <span class="mono" dir="ltr">≤ ' + (k === '288' ? 7 : 14) + '</span>)' : 'נכשלה ✗'));
         outX.className = ok ? 'msg ok' : 'msg bad'; outX.innerHTML = lines.join('<br>') + '<br>' + (k === '288' ? '<b>⇒ מרחק משובץ <span class="mono" dir="ltr">≤ 9</span>.</b> החסם התחתון <span class="mono" dir="ltr">d ≥ 9</span> חושב גם הוא במנוע, אבל לא בדפדפן: חיפוש ממצה על כל תת־הקבוצות של עד 4 קיוביטים אפקטיביים (43–90 מיליון לכל מקרה, כ-40 שניות ו-0.7GB ב-node; בדיקה כבדה ב-<span class="mono" dir="ltr">node src/tests.js --heavy</span>) — אין אופרטור לוגי במשקל <span class="mono" dir="ltr">≤ 8</span>. לכן <b><span class="mono" dir="ltr">d = 9</span> בדיוק</b>, בתוך הטווח <span class="mono" dir="ltr">9 ≤ d ≤ 10</span> של המאמר.' : '<b>⇒ מרחק משובץ <span class="mono" dir="ltr">≤ 18</span></b>, הדוק יותר מה-<span class="mono" dir="ltr">≤ 20</span> שבמאמר (שם זה חסם עליון מתוכנית ILP שלא הגיעה לאופטימום). חסם תחתון לא חושב.') + ' האופרטורים נמצאו מראש בחיפוש אקראי, ונבדקו עכשיו בדפדפן.';
       }
       drawWit(k, cd, wits); UI.beep('ok');
@@ -2685,7 +2711,7 @@ UI.addLevel({ id: 'l7', num: 7, title: 'קודי Stairway', aha: 'מטים את 
   }
   F.row(h('button', { class: 'pri', onclick: () => distRun('192') }, 'לחשב עכשיו: 192'), h('button', { onclick: () => distRun('288') }, 'לבדוק את העד: 288'), h('button', { onclick: () => distRun('576') }, 'לבדוק את העד: 576'));
   F.el.append(outX);
-  F.card('<span style="font-size:14px"><b>הסתייגויות והשוואה.</b> (1) הקריאה שלנו של ההגדרה: מאחדים את הזוגות שנמדדו בתת־הצעד האחרון, ובודקים אחרי כל תת־צעד. ל-192 זה נותן בדיוק את ה-4 של המאמר; אם המאמר בודק רק חלק מהרגעים, הערכים שלו לקודים הגדולים יכולים להיות גבוהים משלנו. (2) בלי האיחוד, במשקל Pauli רגיל, המרחק של ה-ISG בקוד 192 הוא 6 (חיפוש ממצה, ב-<span class="mono" dir="ltr">#test</span>) — ה-4 נובע מספירת זוג שנמדד כתקלה אחת. המרחק ברמת המעגל <span class="mono" dir="ltr">d<sub>circ</sub></span> (מצוטט בהמשך) לא חושב כאן.<br><b>ומה עם הקוד הסטטי שמאחור?</b> חיפוש ממצה (חישוב שלנו) על קודי ה-BB במשקל 8 מתחנה ④: <span class="mono" dir="ltr">[[48,16,4]]</span>, <span class="mono" dir="ltr">[[72,14,8]]</span>, <span class="mono" dir="ltr">[[144,14, 11 ≤ d ≤ 14]]</span>. ב-288 המרחק המשובץ של Stairway (9) <b>אינו</b> המרחק של הקוד הסטטי (8): רק מקומית שתי הרשתות זהות; תנאי השפה <span class="mono" dir="ltr">Λ′</span> מפותלים בזמן (לכל וקטור יש רכיב <span class="mono" dir="ltr">j₀</span>), כך שקוד ה-Stairway איננו פשוט "המעגל של הקוד הסטטי".</span>');
+  F.card('<span style="font-size:14px"><b>הסתייגויות והשוואה.</b> (1) הקריאה שלנו של ההגדרה: מאחדים את הזוגות שנמדדו בתת־הצעד האחרון, ובודקים אחרי כל תת־צעד. ל-192 זה נותן בדיוק את ה-4 של המאמר; אם המאמר בודק רק חלק מהרגעים, הערכים שלו לקודים הגדולים יכולים להיות גבוהים משלנו. (2) בלי האיחוד, במשקל Pauli רגיל, המרחק של ה-ISG בקוד 192 הוא 6 (חיפוש ממצה, ב-<span class="mono" dir="ltr">#test</span>) — ה-4 נובע מספירת זוג שנמדד כתקלה אחת. למרחק ברמת המעגל <span class="mono" dir="ltr">d<sub>circ</sub></span> יש כאן רק חסם עליון: אופרטור לוגי משובץ במשקל <span class="mono" dir="ltr">w</span> הוא <span class="mono" dir="ltr">w</span> תקלות EM3 בו־זמניות שלא מתגלות (נבדק ישירות במעגל); המאמר מחפש גם תקלות בזמנים שונים, ומוצא פחות (מצוטט בהמשך).<br><b>ומה עם הקוד הסטטי שמאחור?</b> חיפוש ממצה (חישוב שלנו) על קודי ה-BB במשקל 8 מתחנה ④: <span class="mono" dir="ltr">[[48,16,4]]</span>, <span class="mono" dir="ltr">[[72,14,8]]</span>, <span class="mono" dir="ltr">[[144,14, 11 ≤ d ≤ 14]]</span>. ב-288 המרחק המשובץ של Stairway (9) <b>אינו</b> המרחק של הקוד הסטטי (8): רק מקומית שתי הרשתות זהות; תנאי השפה <span class="mono" dir="ltr">Λ′</span> מפותלים בזמן (לכל וקטור יש רכיב <span class="mono" dir="ltr">j₀</span>), כך שקוד ה-Stairway איננו פשוט "המעגל של הקוד הסטטי".</span>');
 
   /* ---------- E: comparison (all numbers quoted) ---------- */
   F.card('<b>מה הרווחנו?</b> מדד BPT: <span class="mono" dir="ltr">kd²/n</span> (גבוה = יותר מידע מוגן לקיוביט). כל המספרים בטבלה מצוטטים מהמאמרים (<span class="mono" dir="ltr">kd²/n</span> של השורה <span class="mono" dir="ltr">[[256,10,4]]</span> חושב מהפרמטרים: 10·16/256). שתי שורות ה-256 הן קודים שונים: Bolza מעודן (<span class="mono" dir="ltr">k=4</span>) והקוד שמולו Stairway משווה ב-Fig. 9 (<span class="mono" dir="ltr">k=10</span>).');
