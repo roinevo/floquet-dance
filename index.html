@@ -1821,6 +1821,9 @@ UI.addLevel({ id: 'l2', num: 2, title: 'ה-honeycomb', aha: 'אחרי כל סב�
     if (showSuper && c >= 0) V.superlattice(c, true); else V.clearOverlay(); V.gL.style.opacity = showSuper ? .35 : 1;
     chips.innerHTML = '';
     chips.append(h('span', { class: 'chip', html: 'סבב <b>' + R.round + '</b>' }), h('span', { class: 'chip', html: c < 0 ? 'עוד לא נמדד דבר' : 'נמדד: <b style="color:' + UI.CCOL[c] + '">' + PA[c] + PA[c] + ' ' + CN[c] + '</b>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">rank(ISG) = <b>' + a.rank + '</b></span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">k = ' + n + ' − rank = <b>' + a.k + '</b></span>' }), h('span', { class: 'chip', html: 'פלקטות ידועות: <b>' + inP.filter(x => x).length + '/' + hc.hexes.length + '</b>' }));
+    if (c >= 0 && inP.every(x => x)) { // the count behind k = 2, computed live: current-colour edges + all plaquettes, minus dependencies
+      const E = hc.byColor[c].map(i => eD[i]), Pl = hc.hexes.map(hx => QE.dense(hx.sp, n)), rr = QE.groupRank(E.concat(Pl), n);
+      if (rr === a.rank) chips.append(h('span', { class: 'chip', html: '<span class="mono" dir="ltr">rank = ' + E.length + ' + ' + Pl.length + ' − ' + (E.length + Pl.length - rr) + ' = ' + rr + '</span> <span class="sub">(קשתות ' + ['אדומות', 'ירוקות', 'כחולות'][c] + ' + פלקטות − תלויות)</span>' })); }
     if (showQ && Q) chips.append(h('span', { class: 'chip', html: '〰 הוכפלה ב-<b>' + nCarry + '</b> קשתות' }));
     tl.innerHTML = ''; const r0 = Math.max(0, R.round - 12);
     for (let r = r0; r < R.round; r++) { const cc = hc.order[r % 3]; const nf = [...fired.values()].filter(x => x.includes(r)).length; tl.append(h('span', { class: 'chip', style: 'padding:2px 8px;border-color:' + UI.CCOL[cc] + ';color:' + UI.CCOL[cc] + (nf ? ';background:#fff;font-weight:800' : ''), title: 'סבב ' + (r + 1) }, (r + 1) + (nf ? '⚑' : ''))); }
