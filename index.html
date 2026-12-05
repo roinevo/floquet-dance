@@ -1923,6 +1923,11 @@ UI.addLevel({ id: 'l3', num: 3, title: 'קיוביט לוגי דינמי', aha: 
     else if (key === 'rg') verdict = '<span style="color:var(--bad)">✗ נשארים <span class="mono" dir="ltr">k = ' + a.k + ' = n/3</span> "קיוביטים", אבל עם אופרטור לוגי במשקל ' + minW + '. רק פלקטות כחולות ידועות: המערכת התפרקה לטבעות נפרדות של 6 קיוביטים (אדום-ירוק סביב כל משושה כחול), ושום דבר לא קושר ביניהן. אין מרחק ⇒ אין הגנה.</span>';
     else verdict = '<span style="color:var(--bad)">✗ ' + innerIn + ' מתוך 2 הלוגיים הפנימיים נכנסו ל-ISG: המדידות <b>קראו</b> את הקיוביט הלוגי, והמידע נהרס.</span>';
     out.innerHTML = '<b>' + S.name + '</b> · ' + S.txt + '<br><span class="sub">k אחרי כל סבב:</span> <span class="mono" dir="ltr">' + ks.join(' ') + '</span><br><span class="sub">פלקטות ידועות (אדום, ירוק, כחול):</span> <span class="mono" dir="ltr">' + plq.join(', ') + '</span> <span class="sub">מתוך 6 כל צבע</span><br>' + verdict;
+    // show it on the board (cleared by the next action in part A)
+    V.clearOverlay(); V.clearText(); hc.edges.forEach(e => V.edge(e.id, { 'stroke-opacity': .18, 'stroke-width': 3, 'stroke-dasharray': 'none' })); for (let q = 0; q < n; q++) V.qubit(q, { fill: '#cfd6e4', r: 5.5 });
+    if (key === 'rg') { hc.byColor[0].concat(hc.byColor[1]).forEach(id => V.edge(id, { 'stroke-opacity': 1, 'stroke-width': 5 })); hc.hexes.filter(hx => hx.c === 2).forEach(hx => { const [x, y] = V.hexC[hx.id]; V.text(x, y, '◯', { 'font-size': 30, fill: '#ffd166' }); }); out.innerHTML += '<br><span class="sub">על הלוח: הקשתות האדומות והירוקות יוצרות 6 טבעות זרות (◯), אחת סביב כל משושה כחול — ואין ביניהן אף מדידה.</span>'; }
+    else if (key === 'dir') { for (const I of inner) if (QE.inGroup(I.op, a.isg, n)) for (const id of I.edges) for (const el of V.edgeEls[id]) V.gO.append(UI.s('line', { x1: el.getAttribute('x1'), y1: el.getAttribute('y1'), x2: el.getAttribute('x2'), y2: el.getAttribute('y2'), stroke: '#ffd166', 'stroke-width': 13, 'stroke-opacity': .45, 'stroke-linecap': 'round' })); out.innerHTML += '<br><span class="sub">על הלוח: בצהוב — לוגי פנימי שהפך לחלק מה-ISG, כלומר נמדד.</span>'; }
+    else { hc.hexes.forEach(hx => { const [x, y] = V.hexC[hx.id]; V.text(x, y, '✓', { 'font-size': 18, fill: UI.CCOL[hx.c] }); }); out.innerHTML += '<br><span class="sub">על הלוח: ✓ = כל 18 הפלקטות ידועות.</span>'; }
     tried.add(key); UI.beep(key === 'rgb' ? 'ok' : 'bad'); if (tried.size === 3) { steps.set(4); if (carried >= 3 || (UI.save.stars.l3 || 0) >= 2) F.stars(3); }
   }
   F.row(...Object.keys(scheds).map(k => h('button', { onclick: () => runSched(k) }, scheds[k].name)));
@@ -1933,6 +1938,7 @@ UI.addLevel({ id: 'l3', num: 3, title: 'קיוביט לוגי דינמי', aha: 
   UI.demo.carry = () => { for (let k = 0; k < 3; k++) { for (let pass = 0; pass < 3; pass++) for (const i of hc.byColor[c]) { const e = hc.edges[i], cn = (c + 1) % 3; const adj = hc.byColor[cn].filter(j => hc.edges[j].q.some(q => e.q.includes(q))); if (adj.filter(j => !QE.commute(Q, eD[j])).length === 2) Q = QE.mul(Q, eD[i]); } next(); } };
   UI.demo.dead = () => { next(); };
   UI.demo.sup = () => { bSup.click(); };
+  UI.demo.rg = () => runSched('rg'); UI.demo.dir = () => runSched('dir');
   UI.demo.sched = () => { runSched('rgb'); runSched('dir'); runSched('rg'); UI.focus(out); };
   UI.demo.auto = () => { seq.stepRound(); seq.stepRound(); seq.stepRound(); seq.stepOne(); };
 } });
