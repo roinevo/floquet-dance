@@ -97,6 +97,7 @@ button.hint{animation:bhint 1.2s ease-in-out infinite alternate}
 .ehint{animation:ehint 1.1s ease-in-out infinite alternate}
 @keyframes ehint{from{stroke-opacity:.3}to{stroke-opacity:.85}}
 .nw{white-space:nowrap}
+.outbox:empty{display:none}
 @media(max-width:600px){.seqctl{position:sticky;bottom:0;z-index:6;background:#0b0e14ee;border-top:1px solid var(--line);padding:6px 4px;margin:0 -8px}.stickrow{position:sticky;bottom:0;z-index:6;background:#0b0e14ee;border-top:1px solid var(--line);padding:6px 4px;margin:0 -8px}}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#1d2340;border:1px solid #5a6cf0;border-radius:12px;padding:10px 16px;z-index:50;box-shadow:0 8px 30px #0008;display:flex;gap:10px;align-items:center;animation:pop .35s ease-out;transition:opacity .6s;max-width:92vw;flex-wrap:wrap;justify-content:center}
 .toast.out{opacity:0}.toast .tlink{color:#ffd166;font-weight:700;text-decoration:none}
@@ -2118,7 +2119,7 @@ UI.addLevel({ id: 'l3', num: 3, title: 'קיוביט לוגי דינמי', aha: 
   function gold(id) { for (const el of V.edgeEls[id]) { const ln = UI.s('line', { x1: el.getAttribute('x1'), y1: el.getAttribute('y1'), x2: el.getAttribute('x2'), y2: el.getAttribute('y2'), stroke: '#ffd166', 'stroke-width': 14, 'stroke-linecap': 'round', class: 'carry' }); V.gL.append(ln); UI.later(() => ln.remove(), 950); } }
   /* ---- part B: schedules ---- */
   F.card('<b>למה דווקא אדום ← ירוק ← כחול?</b> אותן מדידות זוגיות בדיוק, בסדר אחר — ותוצאה אחרת לגמרי. כל כפתור מריץ 12 סבבים מאפס ומחשב.', 'goal');
-  const out = h('div', { class: 'card', style: 'min-height:90px' }); const tried = new Set();
+  const out = h('div', { class: 'card outbox', style: 'min-height:90px' }); const tried = new Set();
   const scheds = {
     rgb: { name: 'אדום ← ירוק ← כחול', sched: hc.schedule, txt: 'שלושה צבעים.' },
     rg: { name: 'אדום ← ירוק בלבד', sched: [hc.byColor[0], hc.byColor[1]], txt: 'בלי הכחול.' },
@@ -2237,7 +2238,7 @@ UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, �
     cs.hexes.forEach(hx => { const [cx, cy] = V.hexC[hx.id]; const ix = QE.inGroup(Xp[hx.id], a.isg, n), iz = QE.inGroup(Zp[hx.id], a.isg, n); nx += ix; nz += iz;
       V.text(cx - 9, cy, 'X', { 'font-size': 17, 'font-weight': 800, fill: UI.COL.X, 'fill-opacity': ix ? 1 : .12 }); V.text(cx + 9, cy, 'Z', { 'font-size': 17, 'font-weight': 800, fill: UI.COL.Z, 'fill-opacity': iz ? 1 : .12 });
       if (pulses.includes(hx.id)) V.text(cx, cy + 17, '✓', { 'font-size': 12, fill: '#ffd166' });
-      if (firedL4.has(hx.id)) { V.hex(hx.id, { fill: '#ffd166', 'fill-opacity': .35 }); V.text(cx, cy - 18, '⚑' + firedL4.get(hx.id).map(r => r + 1).join(','), { 'font-size': 12, fill: '#ffd166', 'font-weight': 800 }); } });
+      if (firedL4.has(hx.id)) { V.hex(hx.id, { fill: '#ffd166', 'fill-opacity': .35 }); V.text(cx, cy - 18, '⚑' + firedL4.get(hx.id).join(','), { 'font-size': 12, fill: '#ffd166', 'font-weight': 800 }); } });
     for (let q = 0; q < n; q++) V.qubit(q, { fill: '#cfd6e4', r: 5.5 }); if (errL4) V.qubit(errL4.q, { fill: UI.COL[errL4.P], r: 9 });
     if (showST4 && R.round > 0) { stBox4.style.display = ''; ST4.draw({ R, dets: dets4, from: R.round - 7, to: R.round - 1, err: errL4, hint: 'ללחוץ על נקודה כדי לראות את 6 התוצאות שהגלאי משווה.' }); } else stBox4.style.display = 'none';
     chips.innerHTML = '';
@@ -2257,7 +2258,7 @@ UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, �
   }
   function finish(res) {
     const ds = QE.cssDetectors(R).map(d => ({ hex: d.hex, recs: d.recs, P: d.P, fired: !!R.parity(d.recs) })); dets4.set(R.round - 1, ds);
-    for (const d of ds) if (d.fired) { if (!firedL4.has(d.hex)) firedL4.set(d.hex, []); firedL4.get(d.hex).push(R.round - 1); }
+    for (const d of ds) if (d.fired) { if (!firedL4.has(d.hex)) firedL4.set(d.hex, []); firedL4.get(d.hex).push(d.P + (R.round)); }
     if (ds.some(d => d.fired)) UI.later(() => UI.beep('det'), 120);
     if (errL4 && ds.some(d => d.fired)) { const ty = [...new Set(ds.filter(d => d.fired).map(d => d.P))]; msg.innerHTML = '⚑ נדלקו גלאים מסוג ' + ty.map(P => UI.P(P)).join(' ו-') + ' בלבד. שגיאת ' + UI.P(errL4.P) + (errL4.P === 'Y' ? ' לא מתחלפת לא עם ' + UI.P('XX') + ' ולא עם ' + UI.P('ZZ') + ' — שני הסוגים.' : ' לא מתחלפת עם מדידות ' + UI.P(errL4.P === 'X' ? 'ZZ' : 'XX') + ', אבל מתחלפת עם כל מדידות ' + UI.P(errL4.P + errL4.P) + '.'); msg.className = 'msg'; }
     pulses = []; for (const d of res) if (d.det && d.recs.length === 6) { const es = new Set(d.recs.map(m => cs.checks[R.hist[m].check].edge)); const hx = cs.hexes.find(hx => [...es].every(e => hx.edges.includes(e))); if (hx) pulses.push(hx.id); }
@@ -2290,7 +2291,7 @@ UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, �
   function say() { info.innerHTML = SV.mode === 'old' ? 'זמן מקורי: שכבה ' + SV.T + ' — ' + (SV.T % 2 === 0 ? 'מדידות check מסוג ' + UI.P('Z') + ' (צומת אדום גדול, 4 קיוביטים)' : 'מדידות check מסוג ' + UI.P('X') + ' (צומת כחול גדול, 4 קיוביטים)') + '. הצמתים המודגשים קורים "עכשיו".' : 'זמן מוטה <span class="mono" dir="ltr">t = (2,1,1)</span>: צעד ' + SV.T + '. כל צומת מודגש הוא מדידה זוגית: צומת כחול = ' + UI.P('ZZ') + ', צומת אדום = ' + UI.P('XX') + ', בין שני קווי העולם שעוברים דרכו. הקיוביטים מטפסים במדרגות.'; }
   function setMode(m) { SV.set(m); bOld.classList.toggle('on', m === 'old'); bNew.classList.toggle('on', m === 'new'); say(); if (m === 'new') sawNew = true; }
   say();
-  const res = h('div', { class: 'card', style: 'min-height:60px' });
+  const res = h('div', { class: 'card outbox', style: 'min-height:60px' });
   F.row(h('button', { class: 'pri', onclick: () => {
     const s = QE.stairStats([[-3, 6, 0], [-3, 5, 1]], QE.STAIR4);
     res.innerHTML = 'חושב עכשיו: רשת הקוד הטורי עם תנאי שפה <span class="mono" dir="ltr">Λ′ = {(−3,6,0), (−3,5,1)}</span> (ניצבים ל-<span class="mono" dir="ltr">t</span>), נקראת בזמן מוטה ⇒<br><span class="mono" dir="ltr">n = ' + s.n + '</span> קיוביטים, <span class="mono" dir="ltr">k = ' + s.k + '</span>. כל קיוביט: <b>' + s.measPerQubit[0] + '</b> מדידות במחזור, מול <b>' + s.partners[0] + '</b> שכנים, ' + (s.alternating ? 'מתחלפות ' + UI.P('ZZ') + ', ' + UI.P('XX') + ', ' + UI.P('ZZ') + ', ' + UI.P('XX') + '…' : '') + (s.cyc3 ? ' ובסדר מחזורי שכן <bdi class="mono" dir="ltr">1→2→3→1→2→3</bdi>.' : '') + '<br>שלושה שכנים, שש מדידות מתחלפות — <b>זה בדיוק ה-CSS honeycomb שלמעלה.</b> ' + (s.slotsConsistent ? 'אפילו אפשר לתייג את כל המדידות ב-6 סבבים גלובליים עקביים (נבדק).' : '');
