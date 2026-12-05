@@ -1096,6 +1096,27 @@ add('Honeycomb על טורוס: אותו חיפוש נותן מרחק משובץ
   return QE.embeddedDistance(QE.honeycombCode(6, 3)).min === 2 && QE.embeddedDistance(QE.honeycombCode(6, 6)).min === 4;
 });
 
+/* ---- matching decoder ---- */
+function matchStats(code, det, faultsList) { const M = QE.faultModel(code, det), st = { ok: 0, logical: 0, undet: 0, fail: 0, maxW: 0, ev: {} };
+  for (const faults of faultsList) { const end = Math.max(...faults.map(f => f.r)) + 9, a = QE.replayFaults(code, det, faults, end), r = QE.matchDecode(M, a.sig); if (r.fail) { st.fail++; continue; }
+    const b = QE.replayFaults(code, det, faults.concat(r.corr), end + 6); st[b.sig.length ? 'undet' : b.clean ? 'ok' : 'logical']++; st.maxW = Math.max(st.maxW, r.weight); st.ev[a.sig.length] = (st.ev[a.sig.length] || 0) + 1; }
+  return { M, st }; }
+add('מפענח matching, honeycomb 6×3: גרף הגלאים במרחב־זמן — בכל פאזה 2 מתוך 3 ה-Pauli על כל קיוביט מדליקים בדיוק 2 גלאים (72 קשתות), השלישי 4 [Gidney et al. §2]; כל 324 שגיאות ה-Pauli הבודדות (3 פאזות) מתוקנות: שגיאה × תיקון לא מדליקה גלאים ולא נוגעת בלוגי', () => {
+  const code = QE.honeycombCode(6, 3), fl = []; for (let ph = 0; ph < 3; ph++) for (let q = 0; q < code.n; q++) for (const P of QE.PAULI) fl.push([{ q, P, r: 12 + ph }]);
+  const { M, st } = matchStats(code, QE.honeycombDetectors, fl);
+  return M.edges.every(e => e.length === 72) && M.n4 === 108 && st.ok === 324 && st.maxW === 2 && st.ev[2] === 216 && st.ev[4] === 108;
+});
+add('מפענח matching, Bolza (מרחק משובץ 2): התיקון תמיד מכבה את כל הגלאים, אבל ל-80 מתוך 144 שגיאות ה-Pauli הבודדות הוא שגוי לוגית — אין הגנה ב-d=2', () => {
+  const code = QE.tilingCode(QE.BOLZA.faces, QE.BOLZA.col), fl = []; for (let ph = 0; ph < 3; ph++) for (let q = 0; q < code.n; q++) for (const P of QE.PAULI) fl.push([{ q, P, r: 12 + ph }]);
+  const { st } = matchStats(code, QE.honeycombDetectors, fl); return st.undet === 0 && st.fail === 0 && st.ok + st.logical === 144 && st.logical > 0 && st.logical === 80;
+});
+add('מפענח matching, honeycomb 6×6 (מרחק משובץ 4): כל 648 שגיאות ה-Pauli הבודדות וכל 108 היפוכי המדידה הבודדים מתוקנים; היפוך מדידה = 4 גלאים, משקל 3 בגרף; 300 זוגות אקראיים של שגיאות — כולם מתוקנים', () => {
+  const code = QE.honeycombCode(6, 6), fl = [], rng = QE.rng(7); for (let ph = 0; ph < 3; ph++) { for (let q = 0; q < code.n; q++) for (const P of QE.PAULI) fl.push([{ q, P, r: 12 + ph }]); for (const id of code.schedule[ph]) fl.push([{ check: id, r: 12 + ph }]); }
+  const a = matchStats(code, QE.honeycombDetectors, fl).st; if (a.ok !== 756 || a.maxW !== 3) return false;
+  const f2 = []; for (let i = 0; i < 300; i++) f2.push([0, 1].map(() => ({ q: Math.floor(rng() * code.n), P: QE.PAULI[Math.floor(rng() * 3)], r: 12 + Math.floor(rng() * 3) })));
+  return matchStats(code, QE.honeycombDetectors, f2).st.ok === 300;
+}, true);
+
 QE.tests = T;
 /* run sequentially (async-friendly). log(name, ok, ms) */
 QE.runTests = function (log, heavy, done) {
@@ -1811,10 +1832,10 @@ UI.addLevel({ id: 'l3', num: 3, title: 'קיוביט לוגי דינמי', aha: 
   const hc = QE.honeycombCode(6, 3), n = hc.n;
   const st = F.stage(); const V = new UI.HoneyView(hc, { scale: 60 }); st.append(V.svg);
   const chips = h('div', { class: 'row' }); F.el.append(chips); const msg = F.msg();
-  let R, c, Q, Q0, carried, dead, showInner = false, sgn = 0;
+  let R, c, Q, Q0, carried, dead, showInner = false, showSup = false, sgn = 0;
   const inner = [0, 1].map(d => ({ edges: QE.honeycombCycle(hc, d, 0), op: QE.prod(QE.honeycombCycle(hc, d, 0).map(i => hc.edges[i].sp), n) }));
-  const bNext = h('button', { class: 'pri', onclick: () => { seq.clear(); next(); } }, 'סבב הבא ▸'), bAuto = h('button', { onclick: autoToggle, title: 'המשחק מכפיל ומודד לבד, לאט' }, '▶ לראות את הריקוד'), bInner = h('button', { onclick: () => { showInner = !showInner; bInner.classList.toggle('on', showInner); draw(); } }, 'לוגי פנימי'), bReset = h('button', { onclick: reset }, 'איפוס');
-  F.row(bNext, bAuto, bInner, bReset);
+  const bNext = h('button', { class: 'pri', onclick: () => { seq.clear(); next(); } }, 'סבב הבא ▸'), bAuto = h('button', { onclick: autoToggle, title: 'המשחק מכפיל ומודד לבד, לאט' }, '▶ לראות את הריקוד'), bInner = h('button', { onclick: () => { showInner = !showInner; bInner.classList.toggle('on', showInner); draw(); } }, 'לוגי פנימי'), bSup = h('button', { onclick: () => { showSup = !showSup; bSup.classList.toggle('on', showSup); draw(); }, title: 'הקוד הטורי של הרגע הזה (שלב 2)' }, '🕸 רשת־על'), bReset = h('button', { onclick: reset }, 'איפוס');
+  F.row(bNext, bAuto, bSup, bInner, bReset);
   const seq = new UI.Seq({ refill: autoActions, onState: p => { bAuto.innerHTML = p ? '⏸ עצירה' : '▶ לראות את הריקוד'; } });
   const dense = sp => QE.dense(sp, n), eD = hc.edges.map(e => dense(e.sp));
   function bad() { const cn = (c + 1) % 3; return hc.byColor[cn].filter(i => !QE.commute(Q, eD[i])); }
@@ -1823,7 +1844,7 @@ UI.addLevel({ id: 'l3', num: 3, title: 'קיוביט לוגי דינמי', aha: 
     const cn = (c + 1) % 3, b = dead ? [] : bad();
     hc.hexes.forEach(hx => V.hex(hx.id, { 'fill-opacity': .1 }));
     hc.edges.forEach(e => V.edge(e.id, { 'stroke-opacity': e.c === c ? 1 : b.includes(e.id) ? .9 : .18, 'stroke-width': e.c === c ? 6 : b.includes(e.id) ? 4 : 3, 'stroke-dasharray': b.includes(e.id) ? '5 4' : 'none' }));
-    V.clearText(); V.clearOverlay();
+    V.clearText(); if (showSup) V.superlattice(c); else V.clearOverlay();
     if (showInner) for (const I of inner) if (!QE.commute(I.op, Q0) || true) { if (I !== inner[1]) continue; for (const id of I.edges) for (const el of V.edgeEls[id]) V.gO.append(UI.s('line', { x1: el.getAttribute('x1'), y1: el.getAttribute('y1'), x2: el.getAttribute('x2'), y2: el.getAttribute('y2'), stroke: '#ffd166', 'stroke-width': 13, 'stroke-opacity': .35, 'stroke-linecap': 'round' })); }
     for (const id of b) for (const m of V.edgeMid[id]) V.text(m[0], m[1], '⚠', { 'font-size': 15, fill: '#ffd166' });
     for (let q = 0; q < n; q++) V.qubit(q, { fill: '#cfd6e4', r: 5.5 });
@@ -1887,6 +1908,7 @@ UI.addLevel({ id: 'l3', num: 3, title: 'קיוביט לוגי דינמי', aha: 
   reset();
   UI.demo.carry = () => { for (let k = 0; k < 3; k++) { for (let pass = 0; pass < 3; pass++) for (const i of hc.byColor[c]) { const e = hc.edges[i], cn = (c + 1) % 3; const adj = hc.byColor[cn].filter(j => hc.edges[j].q.some(q => e.q.includes(q))); if (adj.filter(j => !QE.commute(Q, eD[j])).length === 2) Q = QE.mul(Q, eD[i]); } next(); } };
   UI.demo.dead = () => { next(); };
+  UI.demo.sup = () => { bSup.click(); };
   UI.demo.sched = () => { runSched('rgb'); runSched('dir'); runSched('rg'); UI.focus(out); };
   UI.demo.auto = () => { seq.stepRound(); seq.stepRound(); seq.stepRound(); seq.stepOne(); };
 } });
@@ -2022,7 +2044,7 @@ UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, �
     UI.beep('ok'); if (steps.get() >= 2) { steps.set(3); F.stars(3); } else if (sawNew) F.stars(Math.max(UI.save.stars.l4 || 0, 1));
   } }, 'לבנות את המעגל מהרשת המוטה ולבדוק'));
   F.el.append(res);
-  F.why('<p><b>למה נשארים עם k=2.</b> אחרי סבב ' + UI.P('XX') + ' על משפחה A ה-ISG הוא: 18 קשתות ' + UI.P('XX') + ', כל 18 פלקטות ה-' + UI.P('X') + ', ו-12 פלקטות ' + UI.P('Z') + ' (על משושי B,C). עם התלויות: <span class="mono" dir="ltr">rank = 34 = n − 2</span> (מחושב חי למעלה).</p><p><b>גלאי.</b> שלוש קשתות ' + UI.P('XX') + ' סביב משושה נותנות את ' + '<span class=\"mono X\">X<sup>⊗6</sup></span> שלו. משושה C מוקף קשתות A ו-B לסירוגין, אז A:XX ו-B:XX (4 סבבים אחר כך) מודדים אותה פלקטה פעמיים: 6 תוצאות, מכפלה קבועה (Bombin et al. Fig. 9).</p><p><b>הטיית הזמן.</b> ברשת ה-ZX אין "זמן" מובנה — רק צמתים וקשתות. כל חלוקה של רגלי כל צומת לזוגות (נכנס, יוצא) שמתקדמת תמיד בכיוון <span class="mono" dir="ltr">t</span> מגדירה מעגל חוקי. בקוד הטורי לכל צומת 4 רגליים ⇒ מדידות זוגיות. זה המתכון ש-Stairway מכליל (שלב 7): שם לצמתים 6 ו-8 רגליים, והמרחב 7-ממדי.</p>');
+  F.why('<p><b>למה נשארים עם k=2</b> (נספר במנוע). מיד אחרי A:' + UI.P('XX') + ' ה-ISG נוצר מ: 18 קשתות ' + UI.P('XX') + ' של A (זרות, לכן בלתי תלויות); פלקטות ' + UI.P('X') + ' של 6 משושי A (את 12 האחרות כבר נותנות קשתות A — 3 סביב כל משושה B או C); ו-12 פלקטות ' + UI.P('Z') + ' של משושי B, C. שתי תלויות: מכפלת 6 פלקטות ה-' + UI.P('X') + ' של A = מכפלת כל קשתות A, ומכפלת 12 פלקטות ה-' + UI.P('Z') + ' = 1. לכן <span class="mono" dir="ltr">rank = 18 + 5 + 11 = 34 = n − 2</span>. 6 פלקטות ה-' + UI.P('Z') + ' של משושי A הן אלה שנשכחו.</p><p><b>גלאי.</b> שלוש קשתות ' + UI.P('XX') + ' סביב משושה נותנות את ' + '<span class=\"mono X\">X<sup>⊗6</sup></span> שלו. משושה C מוקף קשתות A ו-B לסירוגין, אז A:XX ו-B:XX (4 סבבים אחר כך) מודדים אותה פלקטה פעמיים: 6 תוצאות, מכפלה קבועה (Bombin et al. Fig. 9).</p><p><b>הטיית הזמן.</b> ברשת ה-ZX אין "זמן" מובנה — רק צמתים וקשתות. כל חלוקה של רגלי כל צומת לזוגות (נכנס, יוצא) שמתקדמת תמיד בכיוון <span class="mono" dir="ltr">t</span> מגדירה מעגל חוקי. בקוד הטורי לכל צומת 4 רגליים ⇒ מדידות זוגיות. זה המתכון ש-Stairway מכליל (שלב 7): שם לצמתים 6 ו-8 רגליים, והמרחב 7-ממדי.</p>');
   F.next();
   draw();
   UI.demo.run = () => { for (let i = 0; i < 10; i++) step(); };
@@ -2421,7 +2443,7 @@ UI.addLevel({ id: 'l7', num: 7, title: 'קודי Stairway', aha: 'מטים את 
 /* ===== Level 8: sandbox ===== */
 UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קוד, להזריק שגיאות ולצפות בגלאים במרחב־זמן.', mount(F) {
   const h = UI.h, s = UI.s, PA = QE.PAULI;
-  F.card('בוחרים קוד, בוחרים סוג שגיאה, ולוחצים על קיוביט כדי להזריק אותה <b>עכשיו</b>. לחיצה על <b>קשת</b> (ברשתות המשושים) = שגיאת מדידה: התוצאה הבאה שלה תירשם הפוכה. אחר כך מריצים סבבים: ⚑ מסמן גלאי שנדלק (עם מספר הסבב). למטה: תרשים מרחב־זמן — שורה לכל סבב, עמודה לכל פאה.');
+  F.card('בוחרים קוד, בוחרים סוג שגיאה, ולוחצים על קיוביט כדי להזריק אותה <b>עכשיו</b>. לחיצה על <b>קשת</b> (ברשתות המשושים) = שגיאת מדידה: התוצאה הבאה שלה תירשם הפוכה. אחר כך מריצים סבבים: ⚑ מסמן גלאי שנדלק (עם מספר הסבב). <b>🧩 מפענח matching</b> מתאים את הגלאים בזוגות ובודק אם התיקון נכון. למטה: תרשים מרחב־זמן — שורה לכל סבב, עמודה לכל פאה.');
   const codes = {
     hc: { nm: 'honeycomb 6×3', make: () => QE.honeycombCode(6, 3), det: QE.honeycombDetectors, view: 'honey' },
     hc6: { nm: 'honeycomb 6×6', make: () => QE.honeycombCode(6, 6), det: QE.honeycombDetectors, view: 'honey', scale: 40 },
@@ -2437,7 +2459,7 @@ UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קו�
   F.row(...pb, bMode, bRand); F.row(bStep, bAuto, bDec, bMat, bChk, bLad, bHint, bClr); const lad = h('div');
   const chal = F.steps(['אתגר 1: להזריק שגיאה על <b>שני</b> קיוביטים שאף גלאי לא יראה — ושלא מזיקה. לבדוק עם 🔎.', 'אתגר 2: להזריק שגיאה שאף גלאי לא יראה, ו<b>כן</b> מזיקה: שגיאה לוגית. (הרמז מצייר איזה Pauli לשים על איזה קיוביט.) לבדוק עם 🔎.', 'אתגר 3: שגיאה ש<b>מתגלה</b> — ובכל זאת המפענח מתקן אותה לא נכון. (רמז: כמעט כל המסלול הלוגי.) לבדוק עם 🔎.']); let hintOn = false; const chDone = new Set(); pb[0].classList.add('on');
   const msg = F.msg(); F.el.append(lad); const stt = F.stage();
-  F.why('<p><b>מה רואים.</b> הסימולציה היא stabilizer tableau אמיתי עם Pauli frame: שגיאה הופכת כל תוצאת מדידה עתידית שלא מתחלפת איתה; גלאי = מכפלת תוצאות שערכה קבוע בלי רעש. ב-honeycomb: 12 תוצאות (פלקטה עכשיו מול לפני 3 סבבים). ב-CSS honeycomb: 6 תוצאות. ב-Stairway: גלאים מקומיים של 4 תוצאות וגלאים גדולים.</p><p><b>לנסות.</b> (0) שגיאת מדידה על קשת ב-honeycomb: שני המשושים שמשני צדי הקשת נדלקים, כל אחד <i>פעמיים</i> (ערך אחד שגוי בין שני ערכים נכונים) — חתימה שונה משגיאת קיוביט. (1) אותה שגיאה ב-honeycomb אחרי סבב אדום ואחרי סבב ירוק — מספר הגלאים שונה (2 או 4). (2) ב-CSS honeycomb: ' + UI.P('X') + ' מדליקה רק פלקטות ' + UI.P('Z') + ', ' + UI.P('Y') + ' את שני הסוגים. (3) שתי שגיאות <b>מאותו סוג כמו הקשת</b> (למשל ' + UI.P('X') + ' ו-' + UI.P('X') + ' על קשת ' + UI.P('XX') + ') על שני קצותיה, מיד אחרי שנמדדה — אף גלאי לא נדלק: <span class="mono" dir="ltr">P⊗P</span> הוא ה-check שזה עתה נמדד, כלומר איבר של ה-ISG, ולכן לא שגיאה בכלל. כך גם מיד <b>לפני</b> שהקשת נמדדת: השגיאה שווה למדידה הבאה ונבלעת בה. על קשת מהצבע השלישי — 4 גלאים; עם Pauli מסוג אחר — 2 או 4.</p><p><b>מפענח lookup.</b> הכפתור 🧠 מנסה כל שגיאת Pauli בודדת בכל אחד מחמשת גבולות הסבבים האחרונים, מריץ כל אחת מחדש במנוע, ומחזיר את אלה שתבנית הגלאים שלהן זהה לנצפית. זה מפענח מדויק לשגיאה בודדת ולא יותר.</p><p><b>Stairway.</b> כאן אין ציור מרחבי פשוט (7 ממדים…). מוצגים גלאים מקומיים (4 תוצאות) וגדולים (32 תוצאות), מחושבים מזוגיות ה-Pauli frame על התבניות שנבדקו ב-<a href="#test">בדיקות</a>. השגיאה נשארת במערכת; הגלאים מגיבים רק לשינוי, ולכן אחרי כחמישה צעדים שוב שקט.</p>');
+  F.why('<p><b>מה רואים.</b> הסימולציה היא stabilizer tableau אמיתי עם Pauli frame: שגיאה הופכת כל תוצאת מדידה עתידית שלא מתחלפת איתה; גלאי = מכפלת תוצאות שערכה קבוע בלי רעש. ב-honeycomb: 12 תוצאות (פלקטה עכשיו מול לפני 3 סבבים). ב-CSS honeycomb: 6 תוצאות. ב-Stairway: גלאים מקומיים של 4 תוצאות וגלאים גדולים.</p><p><b>לנסות.</b> (0) שגיאת מדידה על קשת ב-honeycomb: שני המשושים שמשני צדי הקשת נדלקים, כל אחד <i>פעמיים</i> (ערך אחד שגוי בין שני ערכים נכונים) — חתימה שונה משגיאת קיוביט. (1) אותה שגיאה ב-honeycomb אחרי סבב אדום ואחרי סבב ירוק — מספר הגלאים שונה (2 או 4). (2) ב-CSS honeycomb: ' + UI.P('X') + ' מדליקה רק פלקטות ' + UI.P('Z') + ', ' + UI.P('Y') + ' את שני הסוגים. (3) שתי שגיאות <b>מאותו סוג כמו הקשת</b> (למשל ' + UI.P('X') + ' ו-' + UI.P('X') + ' על קשת ' + UI.P('XX') + ') על שני קצותיה, מיד אחרי שנמדדה — אף גלאי לא נדלק: <span class="mono" dir="ltr">P⊗P</span> הוא ה-check שזה עתה נמדד, כלומר איבר של ה-ISG, ולכן לא שגיאה בכלל. כך גם מיד <b>לפני</b> שהקשת נמדדת: השגיאה שווה למדידה הבאה ונבלעת בה. על קשת מהצבע השלישי — 4 גלאים; עם Pauli מסוג אחר — 2 או 4.</p><p><b>מפענח lookup.</b> הכפתור 🧠 מנסה כל שגיאת Pauli בודדת בכל אחד מחמשת גבולות הסבבים האחרונים, מריץ כל אחת מחדש במנוע, ומחזיר את אלה שתבנית הגלאים שלהן זהה לנצפית. זה מפענח מדויק לשגיאה בודדת ולא יותר.</p><p><b>Stairway.</b> כאן אין ציור מרחבי פשוט (7 ממדים…). מוצגים גלאים מקומיים (4 תוצאות) וגדולים (32 תוצאות), מחושבים מזוגיות ה-Pauli frame על התבניות שנבדקו ב-<a href="#test">בדיקות</a>. השגיאה נשארת במערכת; הגלאים מגיבים רק לשינוי, ולכן אחרי כחמישה צעדים שוב שקט.</p><p><b>מפענח ה-matching (🧩).</b> גרף הגלאים: צומת לכל גלאי <span class="mono" dir="ltr">(פאה, סבב)</span>; קשת לכל שגיאת Pauli בודדת שמדליקה בדיוק שני גלאים — בקודים האלה 2 מתוך 3 ה-Pauli על כל קיוביט, בכל רגע (השלישי מדליק 4 והוא מכפלת השניים; Gidney et al. §2). היפוך מדידה מדליק 4 גלאים, ובגרף הזה עולה 3 שגיאות קיוביט. המפענח מחשב מרחקים בגרף (BFS במרחב־זמן) ומוצא את ההתאמה המושלמת במשקל הכולל הקטן ביותר — במדויק, בתכנון דינמי על תת־קבוצות (עד 18 גלאים). אחר כך בדיקה מדויקת: מריצים מחדש שגיאה × תיקון ובודקים שאין גלאים ושהמידע הלוגי לא נפגע. ב-<span class="mono" dir="ltr">#test</span>: ב-honeycomb 6×6 כל שגיאה בודדת (קיוביט או מדידה) מתוקנת; ב-Bolza (<span class="mono" dir="ltr">d = 2</span>) 80 מתוך 144 שגיאות ה-Pauli הבודדות "מתוקנות" לשגיאה לוגית. משקל הקשתות אחיד — מפענח אמיתי משקלל לפי הסתברויות (EM3) ומשתמש ב-Blossom במקום תכנון דינמי.</p>');
   function init(k) {
     key = k; if (auto) { clearInterval(auto); auto = null; bAuto.textContent = '▶ ניגון'; }
     bar.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.getAttribute('data-k') === k));
