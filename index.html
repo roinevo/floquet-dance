@@ -106,6 +106,7 @@ a.btn.go{display:flex;align-items:center;gap:12px;text-decoration:none;max-width
 .nextcard{margin-top:14px}
 .kick{animation:kick 1.3s ease-out forwards}
 @keyframes kick{0%{opacity:0;transform:translateY(4px)}15%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
+@media(prefers-reduced-motion:reduce){.pulse,.pop,.gather,.carry,.kick,.stfire,.stlink,.herepulse,.flash{animation:none!important}.stage polygon,.supg,.olw{transition:none!important}}
 @media(max-width:520px){.stage svg.hv.rot{max-height:60vh;width:auto;max-width:100%;margin:0 auto}.stage{padding:3px}table.cmp .src{display:none}#app{padding:8px 8px 50px}h1{font-size:24px}.hero .logo{font-size:34px}.top .ttl{font-size:17px}button{padding:8px 11px}.card{padding:10px 12px}}
 </style>
 </head>
@@ -1449,8 +1450,8 @@ UI.Seq = class {
     const sp = h('input', { type: 'range', min: 0, max: 4, step: 1, value: [0.25, 0.5, 1, 2, 4].indexOf(this.speed) < 0 ? 2 : [0.25, 0.5, 1, 2, 4].indexOf(this.speed), 'aria-label': 'מהירות', class: 'speed' });
     const lab = h('span', { class: 'sub mono', style: 'min-width:3.2em;display:inline-block' }, this.speed + '×');
     sp.addEventListener('input', () => { this.speed = [0.25, 0.5, 1, 2, 4][+sp.value]; lab.textContent = this.speed + '×'; UI.save.speed = this.speed; UI.store(); });
-    this._sync();
-    return h('div', { class: 'row seqctl' }, this.bPlay, b1, b2, h('span', { class: 'spd' }, '🐢', sp, '🐇', lab));
+    this._sync(); UI.activeSeq = this;
+    return h('div', { class: 'row seqctl', title: 'מקלדת: רווח = ניגון/עצירה, ← = מדידה אחת, M = צליל' }, this.bPlay, b1, b2, h('span', { class: 'spd' }, '🐢', sp, '🐇', lab));
   }
 };
 
@@ -1465,6 +1466,13 @@ UI.focus = function (el, opts) {
   }
   el.scrollIntoView(opts || { behavior: 'smooth', block: 'nearest' });
 };
+/* keyboard: space = play/pause, ArrowLeft (next, RTL) / ArrowRight = one measurement, M = mute */
+document.addEventListener('keydown', e => {
+  if (e.target && /INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName) && e.key !== 'm' && e.key !== 'M') return;
+  if (e.key === 'm' || e.key === 'M') { UI.setMute(!UI.mute); return; }
+  const S = UI.activeSeq; if (!S || !document.body.contains(S.bPlay)) return;
+  if (e.key === ' ') { e.preventDefault(); S.toggle(); } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); S.stepOne(); }
+});
 /* debug (#lX~ovf): report elements wider than the viewport */
 UI.ovfCheck = function () {
   document.documentElement.style.width = '390px'; document.body.style.overflowX = 'hidden'; const W = 390, bad = [], B = document.getElementById('app').getBoundingClientRect(), L0 = B.right - 390;
