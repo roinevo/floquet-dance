@@ -75,7 +75,7 @@ svg text{font-family:"JetBrains Mono",Consolas,monospace;pointer-events:none}
 /* --- B: animation, sound, space-time --- */
 .stage polygon{transition:fill-opacity .45s,stroke .3s}
 .supg{transition:opacity .5s}
-.olab{transition:opacity .4s}.olab.old{opacity:.33}
+.olw{transition:opacity .4s}.olw.old{opacity:.33}
 .carry{animation:carry .9s ease-out forwards}
 @keyframes carry{0%{stroke-opacity:0}25%{stroke-opacity:.9}100%{stroke-opacity:0}}
 .gather{animation:gather 1.1s ease-out forwards}
@@ -106,7 +106,7 @@ a.btn.go{display:flex;align-items:center;gap:12px;text-decoration:none;max-width
 .nextcard{margin-top:14px}
 .kick{animation:kick 1.3s ease-out forwards}
 @keyframes kick{0%{opacity:0;transform:translateY(4px)}15%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
-@media(max-width:520px){table.cmp .src{display:none}#app{padding:8px 8px 50px}h1{font-size:24px}.hero .logo{font-size:34px}.top .ttl{font-size:17px}button{padding:8px 11px}.card{padding:10px 12px}}
+@media(max-width:520px){.stage svg.hv.rot{max-height:60vh;width:auto;max-width:100%;margin:0 auto}.stage{padding:3px}table.cmp .src{display:none}#app{padding:8px 8px 50px}h1{font-size:24px}.hero .logo{font-size:34px}.top .ttl{font-size:17px}button{padding:8px 11px}.card{padding:10px 12px}}
 </style>
 </head>
 <body>
@@ -1234,7 +1234,7 @@ UI.route = function () {
   if (id === 'glossary') return UI.glossary();
   const L = UI.LEVELS.find(l => l.id === id && l.mount);
   UI.inDemo = !!demo;
-  if (L) { try { UI.demo = {}; L.mount(UI.frame(L)); if (demo && UI.demo[demo]) UI.later(UI.demo[demo], 60); } catch (e) { console.error('level error ' + id + ': ' + e.message + '\n' + e.stack); } return; }
+  if (L) { try { UI.demo = {}; L.mount(UI.frame(L)); if (demo && UI.demo[demo]) UI.later(UI.demo[demo], 60); if (demo === 'ovf' && UI.ovfCheck) UI.later(UI.ovfCheck, 1200); } catch (e) { console.error('level error ' + id + ': ' + e.message + '\n' + e.stack); } return; }
   UI.home();
 };
 
@@ -1267,10 +1267,14 @@ UI.HoneyView = class {
     }
     const pad = opts.pad == null ? 14 : opts.pad;
     this.box = [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad];
-    this.svg = s('svg', { viewBox: this.box.join(' ') }, gH, gO, gE, gL, gQ, gT);
+    // phones: turn the (wide) torus patch by 90° so it fills the narrow screen; texts are counter-rotated in text()/label()
+    this.rot = opts.rotate != null ? opts.rotate : (typeof window !== 'undefined' && window.innerWidth < 600 && this.box[2] > 1.4 * this.box[3]);
+    const gRoot = this.gRoot = s('g', { transform: this.rot ? 'rotate(90)' : null }, gH, gO, gE, gL, gQ, gT);
+    const vb = this.rot ? [-(this.box[1] + this.box[3]), this.box[0], this.box[3], this.box[2]] : this.box;
+    this.svg = s('svg', { viewBox: vb.join(' '), class: this.rot ? 'hv rot' : 'hv' }, gRoot);
     this.gO = gO; this.gT = gT; this.gL = gL;
     // touch-friendly: a tap anywhere picks the nearest qubit (if a qubit handler is set)
-    this.svg.addEventListener('click', ev => { if (this.pickEdges && this.handlers.edge) { const pt0 = this.svg.createSVGPoint(); pt0.x = ev.clientX; pt0.y = ev.clientY; const m0 = this.svg.getScreenCTM(); if (!m0) return; const p0 = pt0.matrixTransform(m0.inverse()); let be = -1, bd0 = (0.5 * S) ** 2; this.edgeMid.forEach((arr, e) => arr.forEach(a => { const d = (a[0] - p0.x) ** 2 + (a[1] - p0.y) ** 2; if (d < bd0) { bd0 = d; be = e; } })); ev.stopPropagation(); if (be >= 0) this.fire('edge', be); return; } if (!this.handlers.qubit || ev.target.tagName === 'circle') return; const pt = this.svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const m = this.svg.getScreenCTM(); if (!m) return; const p = pt.matrixTransform(m.inverse()); let best = -1, bd = ((ev.target.tagName === 'line' && this.handlers.edge ? 0.17 : 0.33) * S) ** 2; this.qPos.forEach((arr, q) => arr.forEach(a => { const d = (a[0] - p.x) ** 2 + (a[1] - p.y) ** 2; if (d < bd) { bd = d; best = q; } })); if (best >= 0) { ev.stopPropagation(); this.fire('qubit', best); } }, true);
+    this.svg.addEventListener('click', ev => { if (this.pickEdges && this.handlers.edge) { const pt0 = this.svg.createSVGPoint(); pt0.x = ev.clientX; pt0.y = ev.clientY; const m0 = this.gRoot.getScreenCTM(); if (!m0) return; const p0 = pt0.matrixTransform(m0.inverse()); let be = -1, bd0 = (0.5 * S) ** 2; this.edgeMid.forEach((arr, e) => arr.forEach(a => { const d = (a[0] - p0.x) ** 2 + (a[1] - p0.y) ** 2; if (d < bd0) { bd0 = d; be = e; } })); ev.stopPropagation(); if (be >= 0) this.fire('edge', be); return; } if (!this.handlers.qubit || ev.target.tagName === 'circle') return; const pt = this.svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const m = this.gRoot.getScreenCTM(); if (!m) return; const p = pt.matrixTransform(m.inverse()); let best = -1, bd = ((ev.target.tagName === 'line' && this.handlers.edge ? 0.17 : 0.33) * S) ** 2; this.qPos.forEach((arr, q) => arr.forEach(a => { const d = (a[0] - p.x) ** 2 + (a[1] - p.y) ** 2; if (d < bd) { bd = d; best = q; } })); if (best >= 0) { ev.stopPropagation(); this.fire('qubit', best); } }, true);
   }
   on(ev, fn) { this.handlers[ev] = fn; return this; }
   fire(ev, id) { if (this.handlers[ev]) this.handlers[ev](id); }
@@ -1280,9 +1284,9 @@ UI.HoneyView = class {
   pulseEdge(id) { for (const el of this.edgeEls[id]) { el.classList.remove('pulse'); void el.getBBox; el.classList.add('pulse'); } }
   clearOverlay() { this.gO.innerHTML = ''; this.supC = null; } clearText() { this.gT.innerHTML = ''; }
   /* measurement outcome badge (+ / −) on an edge; returns the elements so callers can fade them */
-  label(eid, out, col) { const els = []; for (const [x, y] of this.edgeMid[eid]) { const g = s('g', { class: 'olab pop', style: 'transform-origin:' + x + 'px ' + y + 'px' }); g.append(s('circle', { cx: x, cy: y, r: 7.5, fill: '#0a0d13', stroke: col, 'stroke-width': 1.6 }), s('text', { x, y: y + .5, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 12, 'font-weight': 800, fill: out ? '#ffb4bc' : '#e8f0ff', text: out ? '−' : '+' })); this.gL.append(g); els.push(g); } return els; }
+  label(eid, out, col) { const els = []; for (const [x, y] of this.edgeMid[eid]) { const g0 = s('g', { class: 'olw', transform: this.rot ? 'rotate(-90 ' + x + ' ' + y + ')' : null }), g = s('g', { class: 'olab pop', style: 'transform-origin:' + x + 'px ' + y + 'px' }); g0.append(g); g.append(s('circle', { cx: x, cy: y, r: 7.5, fill: '#0a0d13', stroke: col, 'stroke-width': 1.6 }), s('text', { x, y: y + .5, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 12, 'font-weight': 800, fill: out ? '#ffb4bc' : '#e8f0ff', text: out ? '−' : '+' })); this.gL.append(g0); els.push(g0); } return els; }
   clearLabels() { this.gL.innerHTML = ''; }
-  text(x, y, t, attrs) { const e = s('text', Object.assign({ x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 12, fill: '#fff', text: t }, attrs || {})); this.gT.append(e); return e; }
+  text(x, y, t, attrs) { const e = s('text', Object.assign({ x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 12, fill: '#fff', text: t }, attrs || {})); if (this.rot) { this.gT.append(s('g', { transform: 'rotate(-90 ' + x + ' ' + y + ')' }, e)); } else this.gT.append(e); return e; }
   /* hexes sharing an edge (the two it separates) */
   sides(eid) { const e = this.hc.edges[eid]; return this.hc.hexes.filter(hx => hx.q.includes(e.q[0]) && hx.q.includes(e.q[1])).map(hx => hx.id); }
   /* embedded toric code superlattice after measuring colour c (Hastings–Haah Fig. 2): one effective qubit per c-edge,
@@ -1393,6 +1397,12 @@ UI.focus = function (el, opts) {
     window.scrollTo(0, 0); return;
   }
   el.scrollIntoView(opts || { behavior: 'smooth', block: 'nearest' });
+};
+/* debug (#lX~ovf): report elements wider than the viewport */
+UI.ovfCheck = function () {
+  document.documentElement.style.width = '390px'; document.body.style.overflowX = 'hidden'; const W = 390, bad = [];
+  document.querySelectorAll('#app *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width > 0 && (r.right > W + 1 || r.left < -1) && !(e.closest && e.closest('svg') && e.tagName !== 'svg')) bad.push(e.tagName + '.' + (e.className && e.className.baseVal != null ? e.className.baseVal : e.className) + ' ' + Math.round(r.left) + '..' + Math.round(r.right)); });
+  console.log('[ovf] W=' + W + ' scrollW=' + document.documentElement.scrollWidth + ' n=' + bad.length + ' ' + bad.slice(0, 6).join(' | '));
 };
 })();
 
@@ -1994,9 +2004,40 @@ UI.addLevel({ id: 'l5', num: 5, title: 'Floquet היפרבולי', aha: 'אות�
   const sl = h('input', { type: 'range', min: 1, max: 84, value: 1, dir: 'ltr', style: 'width:100%;direction:ltr' }), outS = h('div', { class: 'card' });
   function upd() { const nn = 16 * (+sl.value), kk = nn / 8 + 2; outS.innerHTML = '<span class="mono" dir="ltr">n = ' + nn + '</span><br>היפרבולי 8.8.8: <span class="mono" dir="ltr">k = n/8 + 2 = <b style="color:var(--gold)">' + kk + '</b></span> <div style="height:12px;border-radius:6px;background:var(--gold);width:' + Math.min(100, kk / 170 * 100) + '%"></div>honeycomb על טורוס: <span class="mono" dir="ltr">k = <b>2</b></span> <div style="height:12px;border-radius:6px;background:#5aa9ff;width:' + (2 / 170 * 100) + '%"></div>'; if (+sl.value > 20 && steps.get() >= 2) { steps.set(3); F.stars(3); } }
   sl.addEventListener('input', upd); F.el.append(sl, outS); upd();
-  F.card('<b>והמחיר: מרחק.</b> בריצוף היפרבולי המרחק גדל רק כמו <span class="mono" dir="ltr">log n</span>. מצוטט מ-Table I של Higgott–Breuckmann (8.8.8): <span class="mono" dir="ltr">[[16,4,2]]</span>, <span class="mono" dir="ltr">[[64,10,2]]</span>, <span class="mono" dir="ltr">[[256,34,4]]</span>, <span class="mono" dir="ltr">[[1344,170,6]]</span>. לקוד Bolza כאן <span class="mono" dir="ltr">d = 2</span> בלבד. הפתרון שלהם: <b>semi-hyperbolic</b> — לעדן כל פאה ברשת משושים רגילה, וכך לקנות מרחק במחיר קצב (למשל Bolza מעודן: <span class="mono" dir="ltr">[[256,4,6]]</span>, Table II). זה הרקע שמולו Stairway מתחרה בשלב 7.');
+  F.card('<b>והמחיר: מרחק.</b> בריצוף היפרבולי המרחק גדל רק כמו <span class="mono" dir="ltr">log n</span>. מצוטט מ-Table I של Higgott–Breuckmann (8.8.8): <span class="mono" dir="ltr">[[16,4,2]]</span>, <span class="mono" dir="ltr">[[64,10,2]]</span>, <span class="mono" dir="ltr">[[256,34,4]]</span>, <span class="mono" dir="ltr">[[1344,170,6]]</span>. לקוד Bolza כאן <span class="mono" dir="ltr">d = 2</span> בלבד. הפתרון שלהם: <b>semi-hyperbolic</b> — למטה, אחרי משטח שני.');;
+  /* ---- second closed surface: genus 3 (H-B Table I, [[32,6,2]]) ---- */
+  F.card('<b>משטח שני: גנוס 3.</b> אותו ריצוף 8.8.8, אבל סגור אחרת: <span class="mono" dir="ltr">32</span> קיוביטים ו-<span class="mono" dir="ltr">12</span> מתומנים (המפה הרגולרית <span class="mono" dir="ltr">{8,3}</span>, הדואלית למפת Dyck). אותה ספירה: <span class="mono" dir="ltr">χ = 32 − 48 + 12 = −4</span>, ולכן <span class="mono" dir="ltr">k = 2 − χ = 6</span>. לבדוק שהמנוע מסכים:', 'goal');
+  const st2 = F.stage(), out2 = h('div', { class: 'msg' }); st2.style.display = 'none';
+  function runDyck() { const T2 = QE.tilingCode(QE.DYCK.faces, QE.DYCK.col), R2 = new QE.Runner(T2, { rec: false, signs: false }); for (let i = 0; i < 6; i++) R2.step(); const a2 = R2.tab.analyse(), ed = QE.embeddedDistance(T2);
+    st2.style.display = ''; st2.innerHTML = ''; const D2 = UI.makeDisk(T2); D2.svg.style.maxHeight = '420px'; st2.append(D2.svg); T2.edges.forEach(e => D2.eEls[e.id].forEach(el => { if (e.c === 2) { el.setAttribute('stroke-opacity', 1); el.setAttribute('stroke-width', 4); } }));
+    out2.className = 'msg ok'; out2.innerHTML = '<span class="mono" dir="ltr">V = ' + T2.V + ', E = ' + T2.E + ', F = ' + T2.F + ', χ = ' + String(T2.chi).replace('-', '−') + '</span> · אחרי 6 סבבים: <span class="mono" dir="ltr">rank(ISG) = ' + a2.rank + ', k = ' + a2.k + '</span> · מרחק משובץ (חיפוש ממצה, שלושת הצבעים): <span class="mono" dir="ltr">' + ed.d.map(x => x.w).join(', ') + '</span><br>⇒ <span class="mono" dir="ltr">[[32,' + a2.k + ',' + ed.min + ']]</span>, כמו השורה השנייה ב-Table I של Higgott–Breuckmann. שמות הקיוביטים בדיסק חוזרים עכשיו כל 32.'; UI.beep('ok'); }
+  F.row(h('button', { class: 'pri', onclick: runDyck }, 'לבנות ולהריץ את גנוס 3')); F.el.append(out2);
+  /* ---- semi-hyperbolic: fine-graining (H-B Sec. II D, Fig. 4, Table II) ---- */
+  F.card('<b>Semi-hyperbolic: לקנות מרחק.</b> עוברים לריצוף הדואלי: כל קיוביט הוא משולש, ושלוש הפינות שלו הן שלושת המתומנים שנפגשים בו. מחלקים כל משולש ל-<span class="mono" dir="ltr">l²</span> משולשים קטנים וחוזרים לדואלי (H–B §II D, Fig. 4). כל קיוביט הופך ל-<span class="mono" dir="ltr">l²</span> קיוביטים; המתומנים נשארים, וביניהם צומחת רשת <b>משושים</b> — honeycomb מקומי. המשטח לא השתנה, אז <span class="mono" dir="ltr">k</span> נשמר; הלולאות הלא־כוויצות התארכו, אז <span class="mono" dir="ltr">d</span> גדל.', 'goal');
+  const st3 = F.stage(), slL = h('input', { type: 'range', min: 1, max: 5, value: 2, dir: 'ltr', style: 'width:100%;direction:ltr' }), capL = h('div', { class: 'msg' });
+  function drawTri() { const l = +slL.value, svg = s('svg', { viewBox: '0 0 420 372', style: 'max-height:380px', direction: 'ltr' }), A = [210, 26], B = [26, 345], C = [394, 345];
+    const pt = (i, j, k) => [(i * A[0] + j * B[0] + k * C[0]) / l, (i * A[1] + j * B[1] + k * C[1]) / l], colP = (i, j, k) => (j + 2 * k) % 3, cen = ps => [(ps[0][0] + ps[1][0] + ps[2][0]) / 3, (ps[0][1] + ps[1][1] + ps[2][1]) / 3];
+    const gG = s('g'), gE = s('g'), gQ = s('g'), gP = s('g'); svg.append(gG, gE, gP, gQ);
+    const tris = []; for (let i = 0; i < l; i++) for (let j = 0; i + j < l; j++) { const k = l - 1 - i - j; tris.push([[i + 1, j, k], [i, j + 1, k], [i, j, k + 1]]); }
+    for (let i = 0; i <= l - 2; i++) for (let j = 0; i + j <= l - 2; j++) { const k = l - 2 - i - j; tris.push([[i + 1, j + 1, k], [i + 1, j, k + 1], [i, j + 1, k + 1]]); }
+    const em = new Map(); tris.forEach((t, ti) => { const c = cen(t.map(x => pt(...x))); for (let a = 0; a < 3; a++) { const p = t[a], q = t[(a + 1) % 3], key = [p.join(), q.join()].sort().join('|'); if (!em.has(key)) em.set(key, { p, q, ts: [] }); em.get(key).ts.push(c); } gQ.append(s('circle', { cx: c[0], cy: c[1], r: Math.max(4, 11 - l * 1.4), fill: '#cfd6e4', stroke: '#0a0d13' })); });
+    for (const e of em.values()) { const P1 = pt(...e.p), P2 = pt(...e.q), mid = [(P1[0] + P2[0]) / 2, (P1[1] + P2[1]) / 2], col = UI.CCOL[3 - colP(...e.p) - colP(...e.q)];
+      gG.append(s('line', { x1: P1[0], y1: P1[1], x2: P2[0], y2: P2[1], stroke: '#3a4663', 'stroke-width': 1, 'stroke-dasharray': '3 4' }));
+      const a = e.ts[0], b = e.ts.length > 1 ? e.ts[1] : [mid[0] + (mid[0] - a[0]) * .55, mid[1] + (mid[1] - a[1]) * .55]; gE.append(s('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: col, 'stroke-width': 3, 'stroke-linecap': 'round', opacity: e.ts.length > 1 ? 1 : .55 })); }
+    for (let i = 0; i <= l; i++) for (let j = 0; i + j <= l; j++) { const k = l - i - j, P0 = pt(i, j, k), corner = i === l || j === l || k === l; gP.append(s('circle', { cx: P0[0], cy: P0[1], r: corner ? 15 : 8, fill: UI.CCOL[colP(i, j, k)], 'fill-opacity': corner ? .9 : .45, stroke: '#0a0d13' }), s('text', { x: P0[0], y: P0[1] + (corner ? 5 : 3.5), 'text-anchor': 'middle', 'font-size': corner ? 14 : 9, 'font-weight': 800, fill: '#0b0e14', text: corner ? '8' : '6' })); }
+    st3.innerHTML = ''; st3.append(svg);
+    capL.innerHTML = '<span class="mono" dir="ltr">l = ' + l + '</span>: קיוביט אחד של הריצוף המקורי ← <span class="mono" dir="ltr">' + l * l + '</span> קיוביטים (נקודות אפורות). עיגול <span class="mono" dir="ltr">8</span> = מתומן מקורי, עיגול <span class="mono" dir="ltr">6</span> = משושה חדש; צבע הקשת = הצבע השלישי של שתי הפאות שהיא מפרידה.' + (l % 3 === 0 ? ' כש-<span class="mono" dir="ltr">l</span> מתחלק ב-3, כל המתומנים מקבלים אותו צבע.' : ''); }
+  slL.addEventListener('input', drawTri); F.el.append(slL, capL); drawTri();
+  const tb3 = h('div', { class: 'card', style: 'overflow-x:auto' }), out3 = h('div', { class: 'msg' });
+  function runSemi() { out3.className = 'msg'; out3.innerHTML = 'מחשב…'; UI.later(() => { const QT = { 1: 2, 2: 3, 3: 4, 4: 6 }; let rows = '', ok = true;
+      for (let l = 1; l <= 4; l++) { const fg = QE.fineGrain(QE.BOLZA.faces, QE.BOLZA.col, l), Tl = QE.tilingCode(fg.faces, fg.col), Rl = new QE.Runner(Tl, { rec: false, signs: false }); for (let i = 0; i < 6; i++) Rl.step(); const kl = Rl.tab.analyse().k, ed = QE.embeddedDistance(Tl), dC = ed.min, dUse = dC === Infinity ? QT[l] : dC; ok = ok && kl === 4 && (dC === QT[l] || (dC === Infinity && QT[l] > 4));
+        rows += '<tr><td>' + l + '</td><td>' + Tl.n + '</td><td>' + fg.faces.filter(f => f.length === 8).length + ' + ' + fg.faces.filter(f => f.length === 6).length + '</td><td>' + kl + '</td><td style="color:var(--gold)"><b>' + (dC === Infinity ? '&gt; 4' : dC) + '</b></td><td>[[' + 16 * l * l + ',4,' + QT[l] + ']]</td><td>' + (kl * dUse * dUse / Tl.n).toFixed(2) + (dC === Infinity ? '*' : '') + '</td></tr>'; }
+      tb3.innerHTML = ''; tb3.append(h('table', { class: 'cmp', html: '<tr><th>l</th><th>n</th><th>8-gons + 6-gons</th><th>k (engine)</th><th>d (computed)</th><th>H–B Table II</th><th>kd²/n</th></tr>' + rows }));
+      out3.className = ok ? 'msg ok' : 'msg bad'; out3.innerHTML = 'כל שורה נבנתה ונמדדה עכשיו: עידון משטח Bolza, הרצת הלוח, וחיפוש ממצה של האופרטור הלוגי הקל ביותר (עד 4 קשתות־על). <span class="mono" dir="ltr">l = 1, 2, 3</span> משחזרים את Table II; ל-<span class="mono" dir="ltr">l = 4</span> החיפוש רק מוכיח <span class="mono" dir="ltr">d &gt; 4</span>, וה-6 מצוטט (* = <span class="mono" dir="ltr">kd²/n</span> לפי הערך המצוטט).<br>להשוואה: honeycomb על טורוס נותן <span class="mono" dir="ltr">kd²/n = 1/3</span> עם <span class="mono" dir="ltr">k = 2</span> (מצוטט, H–B §IV). המשפחה המעודנת נשארת מעליו — וזה היריב ש-Stairway פוגש בשלב 7.'; UI.beep('ok'); }, 40); }
+  F.row(h('button', { class: 'pri', onclick: runSemi }, 'לחשב את המשפחה l = 1…4')); F.el.append(tb3, out3);
   F.why('<p><b>למה k = 2 − χ.</b> כמו ב-honeycomb, אחרי כל סבב ה-ISG הוא קוד משטח על רשת־על, והקיוביטים הלוגיים שלו סופרים מעגלים לא־כוויצים: <span class="mono" dir="ltr">k = dim H₁ = 2g</span> למשטח בגנוס <span class="mono" dir="ltr">g</span>, ו-<span class="mono" dir="ltr">χ = 2 − 2g</span> (H–B משוואה 5). הספירה הישירה: <span class="mono" dir="ltr">E</span>/3 קשתות בצבע הנוכחי ועוד <span class="mono" dir="ltr">F</span> פלקטות, פחות 2 תלויות: <span class="mono" dir="ltr">rank = 8 + 6 − 2 = 12 = n − 4</span>.</p><p><b>למה היפרבולי.</b> במישור שטוח הזוויות מכריחות משושים (3 בכל קודקוד ⇒ 120°). מתומן "שטוח" צריך 135°; במישור היפרבולי מצולעים גדולים יותר מקבלים זוויות קטנות יותר, ושלושה מתומנים נסגרים סביב קודקוד. עקמומיות שלילית ⇒ <span class="mono" dir="ltr">χ</span> שלילי ופרופורציוני לשטח ⇒ <span class="mono" dir="ltr">k ∝ n</span>.</p><p><b>הציור.</b> דיסק Poincaré: קווים ישרים היפרבוליים הם קשתות מעגל הניצבות לשפה; כל המתומנים שווים בגודלם ההיפרבולי. הקיוביטים ממוספרים 0–15 (גרף Möbius–Kantor); השיכון נמצא בחיפוש ממצה ונבדק ב-<a href="#test">בדיקות</a>.</p>');
   F.next(); draw();
+  UI.demo.semi = () => { runDyck(); slL.value = 3; drawTri(); runSemi(); };
   UI.demo.all = () => { while (qi < QS.length) { qi++; } ask(); for (let i = 0; i < 5; i++) R.step(); draw(); };
 } });
 
