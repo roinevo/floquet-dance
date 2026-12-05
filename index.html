@@ -1804,7 +1804,7 @@ UI.addLevel({ id: 'l1', num: 1, title: 'מדידה זוגית', aha: 'מדידה
     let kicked = false, anyRandom = false;
     const before = inISG();
     for (const i of list) { const r = tab.measure(edges[i].sp); outs[i] = r.out; if (!r.det) anyRandom = true; seq.push(i); eEl[i].ln.classList.remove('pulse'); void eEl[i].ln.getBoundingClientRect(); eEl[i].ln.classList.add('pulse'); }
-    UI.beep(edges[list[0]].P);
+    list.forEach((i, k) => UI.later(() => UI.beep(edges[i].P, outs[i]), 70 * k));
     const after = inISG(); for (let i = 0; i < 6; i++) if (before[i] && !after[i]) { kicked = true; kickFx(i); }
     if (!before[6] && after[6]) bornFx();
     // clean double round? last 6 measurements = three of one type then three of the other
@@ -1990,6 +1990,7 @@ UI.addLevel({ id: 'l2', num: 2, title: 'ה-honeycomb', aha: 'אחרי כל סב�
   const run = k => { for (let i = 0; i < k; i++) seq.stepRound(); };
   UI.demo.k2 = () => run(5);
   UI.demo.play = () => seq.play();
+  UI.demo.tap = () => { startHunt(); seq.pause(); run(5); const res = []; for (const q of [0, 7, 19, 33]) { const el = V.qEls[q][0], r = el.getBoundingClientRect(); V.svg.dispatchEvent(new MouseEvent('click', { clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, bubbles: true })); res.push(q + '->' + hunt.sel); } console.log('[tap] rot=' + V.rot + ' ' + res.join(' ')); };
   UI.demo.r2 = () => run(2); UI.demo.r5 = () => run(5);
   UI.demo.st = () => { run(9); bST.click(); const d = [...stBox.querySelectorAll('circle[style*=pointer]')]; if (d.length) d[d.length - 1].dispatchEvent(new MouseEvent('click')); };
   UI.demo.playsup = () => { bSup.click(); seq.play(); };
@@ -2200,6 +2201,7 @@ UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, �
   function finish(res) {
     const ds = QE.cssDetectors(R).map(d => ({ hex: d.hex, recs: d.recs, P: d.P, fired: !!R.parity(d.recs) })); dets4.set(R.round - 1, ds);
     for (const d of ds) if (d.fired) { if (!firedL4.has(d.hex)) firedL4.set(d.hex, []); firedL4.get(d.hex).push(R.round - 1); }
+    if (ds.some(d => d.fired)) UI.later(() => UI.beep('det'), 120);
     if (errL4 && ds.some(d => d.fired)) { const ty = [...new Set(ds.filter(d => d.fired).map(d => d.P))]; msg.innerHTML = '⚑ נדלקו גלאים מסוג ' + ty.map(P => UI.P(P)).join(' ו-') + ' בלבד. שגיאת ' + UI.P(errL4.P) + (errL4.P === 'Y' ? ' לא מתחלפת לא עם ' + UI.P('XX') + ' ולא עם ' + UI.P('ZZ') + ' — שני הסוגים.' : ' לא מתחלפת עם מדידות ' + UI.P(errL4.P === 'X' ? 'ZZ' : 'XX') + ', אבל מתחלפת עם כל מדידות ' + UI.P(errL4.P + errL4.P) + '.'); msg.className = 'msg'; }
     pulses = []; for (const d of res) if (d.det && d.recs.length === 6) { const es = new Set(d.recs.map(m => cs.checks[R.hist[m].check].edge)); const hx = cs.hexes.find(hx => [...es].every(e => hx.edges.includes(e))); if (hx) pulses.push(hx.id); }
     draw();
