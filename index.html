@@ -1335,6 +1335,14 @@ add('רגישות להגדרה, קוד 288: באיחוד של כל הזוגות 
   return true;
 }, 'node');
 
+add('Semi-hyperbolic על משטח גנוס 3 (חישוב שלנו, לא מהמאמר): עידון l=2 ⇒ [[128,6,4]], l=3 ⇒ [[288,6,6]] — k נשמר, המרחק המשובץ בחיפוש ממצה', () => {
+  const want = { 2: [128, 4, 2], 3: [288, 6, 3] };
+  for (const l of [2, 3]) { const fg = QE.fineGrain(QE.DYCK.faces, QE.DYCK.col, l), T = QE.tilingCode(fg.faces, fg.col); if (T.n !== want[l][0] || T.chi !== -4) return false;
+    const R = new QE.Runner(T, { signs: false, rec: false }); for (let i = 0; i < 6; i++) R.step(); if (R.tab.analyse().k !== 6) return false;
+    if (!QE.embeddedDistance(T, want[l][2]).d.every(x => x.w === want[l][1])) return false; }
+  return true;
+}, true);
+
 QE.tests = T;
 /* run sequentially (async-friendly). log(name, ok, ms) */
 QE.runTests = function (log, heavy, done) {
@@ -2434,7 +2442,7 @@ UI.addLevel({ id: 'l5', num: 5, title: 'Floquet היפרבולי', aha: 'אות�
         ok = ok && kl === 4 && dC === QT[l];
         rows += '<tr><td>' + l + '</td><td>' + Tl.n + '</td><td>' + fg.faces.filter(f => f.length === 8).length + ' + ' + fg.faces.filter(f => f.length === 6).length + '</td><td>' + kl + '</td><td style="color:var(--gold)"><b>' + (dC === Infinity ? '?' : dC) + '</b></td><td>[[' + 16 * l * l + ',4,' + QT[l] + ']]</td><td>' + (dC === Infinity ? '—' : (kl * dC * dC / Tl.n).toFixed(2)) + '</td></tr>';
         tb3.innerHTML = ''; tb3.append(h('table', { class: 'cmp', html: head + rows }));
-        if (l < 4) UI.later(() => row(l + 1), 30); else { out3.className = ok ? 'msg ok' : 'msg bad'; out3.innerHTML = 'כל שורה נבנתה ונמדדה עכשיו: עידון משטח Bolza, הרצת הלוח, וחיפוש ממצה של האופרטור הלוגי הקל ביותר על קשתות־העל, בכל שלושת הצבעים. ארבע השורות משחזרות את Table II של Higgott–Breuckmann, כולל <span class="mono" dir="ltr">[[256,4,6]]</span> שמופיע בטבלת ההשוואה של שלב 7.<br>להשוואה: honeycomb על טורוס נותן <span class="mono" dir="ltr">kd²/n = 1/3</span> עם <span class="mono" dir="ltr">k = 2</span> (מצוטט, H–B §IV). המשפחה המעודנת נשארת מעליו — וזה היריב ש-Stairway פוגש בשלב 7.'; UI.beep('ok'); } };
+        if (l < 4) UI.later(() => row(l + 1), 30); else { out3.className = ok ? 'msg ok' : 'msg bad'; out3.innerHTML = 'כל שורה נבנתה ונמדדה עכשיו: עידון משטח Bolza, הרצת הלוח, וחיפוש ממצה של האופרטור הלוגי הקל ביותר על קשתות־העל, בכל שלושת הצבעים. ארבע השורות משחזרות את Table II של Higgott–Breuckmann, כולל <span class="mono" dir="ltr">[[256,4,6]]</span> שמופיע בטבלת ההשוואה של שלב 7.<br>להשוואה: honeycomb על טורוס נותן <span class="mono" dir="ltr">kd²/n = 1/3</span> עם <span class="mono" dir="ltr">k = 2</span> (מצוטט, H–B §IV). המשפחה המעודנת נשארת מעליו — וזה היריב ש-Stairway פוגש בשלב 7.<br><span class="sub" style="font-size:13px">חישוב שלנו, לא מהמאמר: אותו עידון על משטח גנוס 3 שלמעלה נותן <span class="mono" dir="ltr">[[128,6,4]]</span> (<span class="mono" dir="ltr">l = 2</span>) ו-<span class="mono" dir="ltr">[[288,6,6]]</span> (<span class="mono" dir="ltr">l = 3</span>) — בבדיקות הכבדות.</span>'; UI.beep('ok'); } };
     UI.later(() => row(1), 40); }
   F.row(h('button', { class: 'pri', onclick: runSemi }, 'לחשב את המשפחה l = 1…4')); F.el.append(tb3, out3);
   F.why('<p><b>למה k = 2 − χ.</b> כמו ב-honeycomb, אחרי כל סבב ה-ISG הוא קוד משטח על רשת־על, והקיוביטים הלוגיים שלו סופרים מעגלים לא־כוויצים: <span class="mono" dir="ltr">k = dim H₁ = 2g</span> למשטח בגנוס <span class="mono" dir="ltr">g</span>, ו-<span class="mono" dir="ltr">χ = 2 − 2g</span> (H–B משוואה 5). הספירה הישירה: <span class="mono" dir="ltr">E</span>/3 קשתות בצבע הנוכחי ועוד <span class="mono" dir="ltr">F</span> פלקטות, פחות 2 תלויות: <span class="mono" dir="ltr">rank = 8 + 6 − 2 = 12 = n − 4</span>.</p><p><b>למה היפרבולי.</b> במישור שטוח הזוויות מכריחות משושים (3 בכל קודקוד ⇒ 120°). מתומן "שטוח" צריך 135°; במישור היפרבולי מצולעים גדולים יותר מקבלים זוויות קטנות יותר, ושלושה מתומנים נסגרים סביב קודקוד. עקמומיות שלילית ⇒ <span class="mono" dir="ltr">χ</span> שלילי ופרופורציוני לשטח ⇒ <span class="mono" dir="ltr">k ∝ n</span>.</p><p><b>הציור.</b> דיסק Poincaré: קווים ישרים היפרבוליים הם קשתות מעגל הניצבות לשפה; כל המתומנים שווים בגודלם ההיפרבולי. הקיוביטים ממוספרים 0–15 (גרף Möbius–Kantor); השיכון נמצא בחיפוש ממצה ונבדק ב-<a href="#test">בדיקות</a>.</p>');
