@@ -1300,6 +1300,15 @@ add('Semi-hyperbolic: Bolza מעודן ב-l=4 ⇒ [[256,4,6]] — חיפוש מ�
   const f3 = QE.fineGrain(QE.BOLZA.faces, QE.BOLZA.col, 3), e3 = QE.embeddedDistance(QE.tilingCode(f3.faces, f3.col), 3); return e3.d.map(x => x.w).sort().join() === '4,5,5';
 }, true);
 
+/* ---- exact distances of small BB codes (Bravyi et al. Table 3) ---- */
+const BBT = { 72: [6, 6, [[3, 0], [0, 1], [0, 2]], [[0, 3], [1, 0], [2, 0]]], 90: [15, 3, [[9, 0], [0, 1], [0, 2]], [[0, 0], [2, 0], [7, 0]]], 108: [9, 6, [[3, 0], [0, 1], [0, 2]], [[0, 3], [1, 0], [2, 0]]] };
+function bbDist(n, h, d) { return () => { const g = QE.bb(...BBT[n]); if (g.n !== n) return false;
+  if (QE.cssDistExhaust(g.HZ, g.HX, g.n, h - 1).w !== Infinity || QE.cssDistExhaust(g.HX, g.HZ, g.n, h - 1).w !== Infinity) return false; // nothing up to weight 2h-2
+  return QE.cssDistExhaust(g.HZ, g.HX, g.n, h).w === d && QE.cssDistExhaust(g.HX, g.HZ, g.n, h).w === d; }; }
+add('BB [[72,12,6]]: המרחק מחושב בחיפוש ממצה — אין אופרטור לוגי במשקל ≤4, והקל ביותר במשקל 6, בשני הסוגים [Bravyi et al. Table 3]', bbDist(72, 3, 6));
+add('BB [[90,8,10]]: מרחק 10 בחיפוש ממצה (46,626,034 תת־קבוצות לכל סוג; אין אופרטור לוגי במשקל ≤8) [Bravyi et al. Table 3]', bbDist(90, 5, 10), 'node');
+add('BB [[108,8,10]]: מרחק 10 בחיפוש ממצה (117,038,314 תת־קבוצות לכל סוג) [Bravyi et al. Table 3]', bbDist(108, 5, 10), 'node');
+
 QE.tests = T;
 /* run sequentially (async-friendly). log(name, ok, ms) */
 QE.runTests = function (log, heavy, done) {
