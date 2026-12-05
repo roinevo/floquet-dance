@@ -92,6 +92,10 @@ input.speed{width:92px;accent-color:var(--acc)}
 @keyframes dash{to{stroke-dashoffset:-20}}
 .heroviz{max-width:230px;margin:4px auto 0;opacity:.95}.heroviz svg{display:block;width:100%;height:auto}
 .kup{color:var(--ok);font-size:12px}.kdn{color:var(--bad);font-size:12px}
+button.hint{animation:bhint 1.2s ease-in-out infinite alternate}
+@keyframes bhint{from{box-shadow:0 0 0 0 #ffd16600}to{box-shadow:0 0 0 4px #ffd16699,0 0 16px #ffd16655}}
+.ehint{animation:ehint 1.1s ease-in-out infinite alternate}
+@keyframes ehint{from{stroke-opacity:.3}to{stroke-opacity:.85}}
 .route{border-color:#3b3470;background:linear-gradient(180deg,#191a33,#131726);margin-top:14px}
 .routehead{margin-bottom:4px}
 .pathmap{display:block;width:100%;max-width:560px;height:auto;margin:4px auto 2px}
@@ -108,7 +112,7 @@ a.btn.go{display:flex;align-items:center;gap:12px;text-decoration:none;max-width
 .nextcard{margin-top:14px}
 .kick{animation:kick 1.3s ease-out forwards}
 @keyframes kick{0%{opacity:0;transform:translateY(4px)}15%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
-@media(prefers-reduced-motion:reduce){.pulse,.pop,.gather,.carry,.kick,.stfire,.stlink,.herepulse,.flash{animation:none!important}.stage polygon,.supg,.olw{transition:none!important}}
+@media(prefers-reduced-motion:reduce){.pulse,.pop,.gather,.carry,.kick,.stfire,.stlink,.herepulse,.flash,.hint,.ehint{animation:none!important}.stage polygon,.supg,.olw{transition:none!important}}
 @media(max-width:520px){.stage svg.hv.rot{max-height:60vh;width:auto;max-width:100%;margin:0 auto}.stage{padding:3px}table.cmp .src{display:none}#app{padding:8px 8px 50px}h1{font-size:24px}.hero .logo{font-size:34px}.top .ttl{font-size:17px}button{padding:8px 11px}.card{padding:10px 12px}}
 </style>
 </head>
@@ -1439,11 +1443,11 @@ UI.Seq = class {
   constructor(opts) { this.refill = opts.refill; this.q = []; this.playing = false; this.speed = UI.save.speed || 1; this.onState = opts.onState || (() => { }); this.t = null; }
   _next() { if (!this.q.length) { const a = this.refill(); if (!a || !a.length) return null; this.q = a; } return this.q.shift(); }
   _tick() { this.t = null; if (!this.playing) return; const a = this._next(); if (!a) return this.pause(); a.fn(); this.t = UI.later(() => this._tick(), Math.max(8, (a.d || 0) / this.speed)); }
-  play() { if (this.playing) return; this.playing = true; this._sync(); this._tick(); }
+  play() { if (this.playing) return; this.playing = true; if (this.bPlay) this.bPlay.classList.remove('hint'); this._sync(); this._tick(); }
   pause() { this.playing = false; if (this.t) { clearTimeout(this.t); this.t = null; } this._sync(); }
   toggle() { this.playing ? this.pause() : this.play(); }
   /* run one action now (one measurement) */
-  stepOne() { this.pause(); const a = this._next(); if (a) a.fn(); }
+  stepOne() { this.pause(); if (this.bPlay) this.bPlay.classList.remove('hint'); const a = this._next(); if (a) a.fn(); }
   /* finish the current round (or run one full round) instantly */
   stepRound() { this.pause(); let a, guard = 0; while ((a = this._next()) && guard++ < 500) { a.fn(); if (a.end) break; } }
   /* drop pending animation (e.g. on reset) — callers must leave the model consistent */
@@ -1453,7 +1457,7 @@ UI.Seq = class {
   _sync() { if (this.bPlay) this.bPlay.innerHTML = this.playing ? '⏸ עצירה' : '▶ ניגון'; this.onState(this.playing); }
   controls(labels) {
     labels = labels || {};
-    this.bPlay = h('button', { class: 'pri', onclick: () => this.toggle() }, '▶ ניגון');
+    this.bPlay = h('button', { class: 'pri' + (labels.hint ? ' hint' : ''), onclick: () => this.toggle() }, '▶ ניגון');
     const b1 = h('button', { title: 'מדידה אחת', onclick: () => this.stepOne() }, labels.one || '⏭ מדידה');
     const b2 = h('button', { title: 'סבב שלם', onclick: () => this.stepRound() }, labels.round || '⏩ סבב');
     const sp = h('input', { type: 'range', min: 0, max: 4, step: 1, value: [0.25, 0.5, 1, 2, 4].indexOf(this.speed) < 0 ? 2 : [0.25, 0.5, 1, 2, 4].indexOf(this.speed), 'aria-label': 'מהירות', class: 'speed' });
@@ -1627,7 +1631,7 @@ UI.addLevel({ id: 'l1', num: 1, title: 'מדידה זוגית', aha: 'מדידה
   const hexFill = s('polygon', { points: [0, 1, 2, 3, 4, 5].map(i => pos(i).join(',')).join(' '), fill: UI.COL.Z, 'fill-opacity': 0 });
   const ctr = s('text', { x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 15, fill: UI.COL.Z, text: '', style: 'transform-origin:0px 0px' });
   svg.append(hexFill, ctr);
-  const eEl = edges.map(e => { const a = pos(e.i), b = pos((e.i + 1) % 6); const ln = s('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: UI.COL[e.P], 'stroke-width': 6, 'stroke-opacity': .3, 'stroke-linecap': 'round' }); const hit = s('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: 'transparent', 'stroke-width': 30, style: 'cursor:pointer', onclick: () => meas([e.i]) }); const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; const t = s('text', { x: mx * 1.28, y: my * 1.28, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 13, fill: UI.COL[e.P], text: e.P + e.P }); svg.append(ln, t, hit); return { ln, t }; });
+  const eEl = edges.map(e => { const a = pos(e.i), b = pos((e.i + 1) % 6); const ln = s('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: UI.COL[e.P], 'stroke-width': 6, 'stroke-opacity': .3, 'stroke-linecap': 'round', class: UI.save.stars.l1 ? '' : 'ehint' }); const hit = s('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: 'transparent', 'stroke-width': 30, style: 'cursor:pointer', onclick: () => meas([e.i]) }); const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; const t = s('text', { x: mx * 1.28, y: my * 1.28, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 13, fill: UI.COL[e.P], text: e.P + e.P }); svg.append(ln, t, hit); return { ln, t }; });
   const qEl = [0, 1, 2, 3, 4, 5].map(i => { const p = pos(i); const c = s('circle', { cx: p[0], cy: p[1], r: 9, fill: '#cfd6e4', stroke: '#0a0d13', 'stroke-width': 2 }); svg.append(c); return c; });
   st.append(svg);
   const isgBox = h('div', { class: 'isg' }); const names = edges.map(e => e.P + e.P + '<sub>' + (e.i + 1) + ',' + ((e.i + 1) % 6 + 1) + '</sub>');
@@ -1655,6 +1659,7 @@ UI.addLevel({ id: 'l1', num: 1, title: 'מדידה זוגית', aha: 'מדידה
   F.next();
   function reset() { tab = new QE.Tab(n, { rec: true }); outs.fill(null); seq = []; vals = []; errPending = false; draw(); msg.say(''); }
   function meas(list) {
+    eEl.forEach(x => x.ln.classList.remove('ehint'));
     let kicked = false, anyRandom = false;
     const before = inISG();
     for (const i of list) { const r = tab.measure(edges[i].sp); outs[i] = r.out; if (!r.det) anyRandom = true; seq.push(i); eEl[i].ln.classList.remove('pulse'); void eEl[i].ln.getBoundingClientRect(); eEl[i].ln.classList.add('pulse'); }
@@ -1704,7 +1709,7 @@ UI.addLevel({ id: 'l2', num: 2, title: 'ה-honeycomb', aha: 'אחרי כל סב�
   const fired = new Map(), plaqVal = new Map(); // hex -> rounds fired ; hex -> {v, r}
   let oldLabels = [], curLabels = [];
   const seq = new UI.Seq({ refill: roundActions });
-  F.el.append(seq.controls());
+  F.el.append(seq.controls({ hint: !(UI.save.stars.l2 > 0) }));
   const bSup = h('button', { onclick: () => { showSuper = !showSuper; bSup.classList.toggle('on', showSuper); superRounds = 0; draw(); } }, '🕸 רשת־על'),
     bQ = h('button', { onclick: toggleQ, title: 'אופרטור לוגי חיצוני שנישא עם המדידות' }, '〰 מחרוזת לוגית'),
     bST = h('button', { onclick: () => { showST = !showST; bST.classList.toggle('on', showST); draw(); if (showST) UI.focus(stBox); } }, '🧊 מרחב־זמן'), bHunt = h('button', { onclick: startHunt }, '🎯 ציד שגיאות'), bReset = h('button', { onclick: reset }, 'איפוס');
@@ -1793,7 +1798,7 @@ UI.addLevel({ id: 'l2', num: 2, title: 'ה-honeycomb', aha: 'אחרי כל סב�
   }
   function toggleQ() {
     if (!showQ && R.round < 3) { msg.say('קודם להריץ 3 סבבים: רק אז יש קיוביטים לוגיים (k = 2).', 'bad'); UI.beep('bad'); return; }
-    seq.stepRound(); // never toggle mid-round
+    seq.pause(); if (seq.busy()) seq.flush(); // finish a round in progress, never start a new one
     showQ = !showQ; bQ.classList.toggle('on', showQ);
     if (showQ) { const c = lastC(); Q0 = Q = QE.prod(QE.superLoop(hc, c, 0, 1).map(i => [[hc.edges[i].q[0], PA[c]]]), n); nCarry = 0; msg.say('〰 אופרטור לוגי חיצוני: מחרוזת על רשת־העל. לפני כל סבב היא תוכפל (בצהוב) בקשתות שנמדדו זה עתה — אחרת הסבב הבא ימחק אותה.', ''); }
     draw();
@@ -2049,7 +2054,7 @@ UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, �
   const seq = new UI.Seq({ refill: roundActions });
   const step = () => seq.stepRound();
   const bReset = h('button', { onclick: () => { seq.clear(); R = new QE.Runner(cs, {}); pulses = []; V.clearLabels(); oldL = []; curL = []; draw(); } }, 'איפוס');
-  F.el.append(seq.controls()); F.row(bReset);
+  F.el.append(seq.controls({ hint: !(UI.save.stars.l4 > 0) })); F.row(bReset);
   const qz = h('div', { class: 'card goal', style: 'display:none' }); F.el.append(qz);
   function quiz() {
     qz.style.display = ''; qz.innerHTML = '<b>מה קורה מיד אחרי סבב ' + UI.P('XX') + ' על משפחה A?</b>';
