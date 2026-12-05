@@ -1958,13 +1958,13 @@ UI.StairView = class {
 };
 UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, רק XX ו-ZZ — והיא בעצם קוד טורי שציר הזמן שלו הוטה.', mount(F) {
   const h = UI.h, FAM = UI.FAM, FN = UI.FAMN;
-  F.card('אותם משושים, אבל עכשיו מודדים רק ' + UI.P('XX') + ' ו-' + UI.P('ZZ') + '. שלוש משפחות קשתות (<b style="color:' + FAM[0] + '">A</b>, <b style="color:' + FAM[1] + '">B</b>, <b style="color:' + FAM[2] + '">C</b>), והלוח: <span class="mono" dir="ltr">A:XX → B:ZZ → C:XX → A:ZZ → B:XX → C:ZZ</span>.<br>בכל משושה שתי פלקטות: ' + UI.P('X') + '<sup>⊗6</sup> ו-' + UI.P('Z') + '<sup>⊗6</sup>. האות דולקת כשהפלקטה ב-ISG.');
+  F.card('אותם משושים, אבל רק ' + UI.P('XX') + ' ו-' + UI.P('ZZ') + ', על שלוש משפחות קשתות (<b style="color:' + FAM[0] + '">A</b>, <b style="color:' + FAM[1] + '">B</b>, <b style="color:' + FAM[2] + '">C</b>): <span class="mono" dir="ltr">A:XX → B:ZZ → C:XX → A:ZZ → B:XX → C:ZZ</span>.<br>בכל משושה שתי פלקטות, ' + '<span class=\"mono X\">X<sup>⊗6</sup></span> ו-' + '<span class=\"mono Z\">Z<sup>⊗6</sup></span>; האות דולקת כשהפלקטה ידועה (ב-ISG). לצפות: אילו אותיות כבות לרגע?');
   const steps = F.steps(['להריץ מחזור שלם (6 סבבים אחרי ההתייצבות) ולעקוב: אילו אותיות נכבות ונדלקות?', 'לענות על השאלה.', 'למטה: להטות את ציר הזמן של הקוד הטורי, ולבנות ממנו את המעגל.']);
   const cs = QE.cssHoneycombCode(6, 3), n = cs.n;
   const st = F.stage(); const V = new UI.HoneyView(cs, { scale: 60 }); st.append(V.svg);
   cs.hexes.forEach(hx => V.hex(hx.id, { fill: FAM[hx.c], 'fill-opacity': .07 }));
   const chips = h('div', { class: 'row' }); F.el.append(chips); const msg = F.msg();
-  let R = new QE.Runner(cs, {}), auto = null, pulses = [];
+  let R = new QE.Runner(cs, {}), pulses = [];
   const Xp = cs.hexes.map(hx => QE.dense(hx.q.map(q => [q, 'X']), n)), Zp = cs.hexes.map(hx => QE.dense(hx.q.map(q => [q, 'Z']), n));
   function draw() {
     const a = R.tab.analyse(), lab = R.round ? cs.schedLabel[(R.round - 1) % 6] : null;
@@ -1976,18 +1976,31 @@ UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, �
     chips.innerHTML = '';
     chips.append(h('span', { class: 'chip', html: 'סבב <b>' + R.round + '</b>' }), h('span', { class: 'chip', html: lab ? 'נמדד: <b style="color:' + UI.COL[lab[1]] + '">' + lab[1] + lab[1] + '</b> על משפחה <b style="color:' + FAM[lab[0]] + '">' + FN[lab[0]] + '</b>' : 'עוד לא נמדד דבר' }), h('span', { class: 'chip', html: 'פלקטות ידועות: ' + UI.P('X') + ' <b>' + nx + '</b>/18 · ' + UI.P('Z') + ' <b>' + nz + '</b>/18' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">rank = <b>' + a.rank + '</b>, k = <b>' + a.k + '</b></span>' }), h('span', { class: 'chip', html: '✓ = גלאי הושווה (6 תוצאות)' }));
   }
-  function step() {
-    const res = R.step(), lab = cs.schedLabel[(R.round - 1) % 6]; UI.beep(lab[1]); cs.checks.forEach(k => { if (res.find(r => r.check === k.id)) V.pulseEdge(k.edge); });
+  /* animated rounds: one action per measurement (pulse + ± badge), then the closing action */
+  let oldL = [], curL = [];
+  function roundActions() {
+    const ctx = {}, ids = cs.schedule[R.round % 6], lab = cs.schedLabel[R.round % 6], acts = [];
+    ids.forEach((id, k) => acts.push({ d: 60, fn: () => {
+      if (k === 0) { ctx.res = R.step(); oldL.forEach(g => g.remove()); oldL = curL; curL = []; oldL.forEach(g => g.classList.add('old')); cs.edges.forEach(e => V.edge(e.id, { stroke: FAM[e.c], 'stroke-opacity': .3, 'stroke-width': 2.5 }));
+        if (chips.children[1]) { chips.children[0].innerHTML = 'סבב <b>' + R.round + '</b>'; chips.children[1].innerHTML = 'מודדים: <b style="color:' + UI.COL[lab[1]] + '">' + lab[1] + lab[1] + '</b> על משפחה <b style="color:' + FAM[lab[0]] + '">' + FN[lab[0]] + '</b>'; } }
+      const x = ctx.res[k], e = cs.checks[x.check].edge; V.edge(e, { stroke: UI.COL[lab[1]], 'stroke-opacity': 1, 'stroke-width': 6 }); V.pulseEdge(e); curL.push(...V.label(e, x.out, UI.COL[lab[1]])); UI.beep(lab[1], x.out);
+    } }));
+    acts.push({ d: 520, end: true, fn: () => finish(ctx.res) });
+    return acts;
+  }
+  function finish(res) {
     pulses = []; for (const d of res) if (d.det && d.recs.length === 6) { const es = new Set(d.recs.map(m => cs.checks[R.hist[m].check].edge)); const hx = cs.hexes.find(hx => [...es].every(e => hx.edges.includes(e))); if (hx) pulses.push(hx.id); }
     draw();
     if (R.round >= 10 && steps.get() === 0) { steps.set(1); F.stars(1); quiz(); }
   }
-  const bStep = h('button', { class: 'pri', onclick: step }, 'סבב הבא ▸'), bAuto = h('button', { onclick: () => { if (auto) { clearInterval(auto); auto = null; bAuto.textContent = '▶ ניגון'; } else { auto = UI.every(step, 800); bAuto.textContent = '⏸ עצירה'; } } }, '▶ ניגון'), bReset = h('button', { onclick: () => { R = new QE.Runner(cs, {}); pulses = []; draw(); } }, 'איפוס');
-  F.row(bStep, bAuto, bReset);
+  const seq = new UI.Seq({ refill: roundActions });
+  const step = () => seq.stepRound();
+  const bReset = h('button', { onclick: () => { seq.clear(); R = new QE.Runner(cs, {}); pulses = []; V.clearLabels(); oldL = []; curL = []; draw(); } }, 'איפוס');
+  F.el.append(seq.controls()); F.row(bReset);
   const qz = h('div', { class: 'card goal', style: 'display:none' }); F.el.append(qz);
   function quiz() {
     qz.style.display = ''; qz.innerHTML = '<b>מה קורה מיד אחרי סבב ' + UI.P('XX') + ' על משפחה A?</b>';
-    const opts = [['כל 36 הפלקטות ידועות תמיד.', false, 'לא: 6 אותיות כבות בכל סבב.'], ['נשכחות בדיוק 6 פלקטות ' + UI.P('Z') + ' — אלה של המשושים שקשתות A יוצאות מהם — וכל השאר ידועות.', true, 'נכון. קשת A נוגעת במשושה A בקיוביט אחד בלבד, ולכן ' + UI.P('XX') + ' שלה לא מתחלף עם ' + UI.P('Z') + '<sup>⊗6</sup> שלו — והיא נשכחת. כבר בסבב הבא, B:ZZ, שלוש קשתות B סביב המשושה נותנות את ' + UI.P('Z') + '<sup>⊗6</sup> שלו בחזרה. בכל רגע נשכחות רק 6 פלקטות, ורק לסבב אחד.'], ['הפלקטות נמדדות ישירות כמדידה של 6 קיוביטים.', false, 'לא: אין כאן אף מדידה של יותר משני קיוביטים. פלקטה = מכפלת 3 תוצאות.']];
+    const opts = [['כל 36 הפלקטות ידועות תמיד.', false, 'לא: 6 אותיות כבות בכל סבב.'], ['נשכחות בדיוק 6 פלקטות ' + UI.P('Z') + ' — אלה של המשושים שקשתות A יוצאות מהם — וכל השאר ידועות.', true, 'נכון. קשת A נוגעת במשושה A בקיוביט אחד בלבד, ולכן ' + UI.P('XX') + ' שלה לא מתחלף עם ' + '<span class=\"mono Z\">Z<sup>⊗6</sup></span> שלו — והיא נשכחת. כבר בסבב הבא, B:ZZ, שלוש קשתות B סביב המשושה נותנות את ' + '<span class=\"mono Z\">Z<sup>⊗6</sup></span> שלו בחזרה. בכל רגע נשכחות רק 6 פלקטות, ורק לסבב אחד.'], ['הפלקטות נמדדות ישירות כמדידה של 6 קיוביטים.', false, 'לא: אין כאן אף מדידה של יותר משני קיוביטים. פלקטה = מכפלת 3 תוצאות.']];
     const fb = h('div', { class: 'msg' });
     opts.forEach(([t, ok, why]) => qz.append(h('div', null, h('button', { style: 'margin:4px 0;text-align:right;width:100%', html: t, onclick: () => { fb.className = 'msg ' + (ok ? 'ok' : 'bad'); fb.innerHTML = why; UI.beep(ok ? 'ok' : 'bad'); if (ok) { steps.set(2); F.stars(2); } } }))));
     qz.append(fb);
@@ -2009,7 +2022,7 @@ UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, �
     UI.beep('ok'); if (steps.get() >= 2) { steps.set(3); F.stars(3); } else if (sawNew) F.stars(Math.max(UI.save.stars.l4 || 0, 1));
   } }, 'לבנות את המעגל מהרשת המוטה ולבדוק'));
   F.el.append(res);
-  F.why('<p><b>למה נשארים עם k=2.</b> אחרי סבב ' + UI.P('XX') + ' על משפחה A ה-ISG הוא: 18 קשתות ' + UI.P('XX') + ', כל 18 פלקטות ה-' + UI.P('X') + ', ו-12 פלקטות ' + UI.P('Z') + ' (על משושי B,C). עם התלויות: <span class="mono" dir="ltr">rank = 34 = n − 2</span> (מחושב חי למעלה).</p><p><b>גלאי.</b> שלוש קשתות ' + UI.P('XX') + ' סביב משושה נותנות את ' + UI.P('X') + '<sup>⊗6</sup> שלו. משושה C מוקף קשתות A ו-B לסירוגין, אז A:XX ו-B:XX (4 סבבים אחר כך) מודדים אותה פלקטה פעמיים: 6 תוצאות, מכפלה קבועה (Bombin et al. Fig. 9).</p><p><b>הטיית הזמן.</b> ברשת ה-ZX אין "זמן" מובנה — רק צמתים וקשתות. כל חלוקה של רגלי כל צומת לזוגות (נכנס, יוצא) שמתקדמת תמיד בכיוון <span class="mono" dir="ltr">t</span> מגדירה מעגל חוקי. בקוד הטורי לכל צומת 4 רגליים ⇒ מדידות זוגיות. זה המתכון ש-Stairway מכליל (שלב 7): שם לצמתים 6 ו-8 רגליים, והמרחב 7-ממדי.</p>');
+  F.why('<p><b>למה נשארים עם k=2.</b> אחרי סבב ' + UI.P('XX') + ' על משפחה A ה-ISG הוא: 18 קשתות ' + UI.P('XX') + ', כל 18 פלקטות ה-' + UI.P('X') + ', ו-12 פלקטות ' + UI.P('Z') + ' (על משושי B,C). עם התלויות: <span class="mono" dir="ltr">rank = 34 = n − 2</span> (מחושב חי למעלה).</p><p><b>גלאי.</b> שלוש קשתות ' + UI.P('XX') + ' סביב משושה נותנות את ' + '<span class=\"mono X\">X<sup>⊗6</sup></span> שלו. משושה C מוקף קשתות A ו-B לסירוגין, אז A:XX ו-B:XX (4 סבבים אחר כך) מודדים אותה פלקטה פעמיים: 6 תוצאות, מכפלה קבועה (Bombin et al. Fig. 9).</p><p><b>הטיית הזמן.</b> ברשת ה-ZX אין "זמן" מובנה — רק צמתים וקשתות. כל חלוקה של רגלי כל צומת לזוגות (נכנס, יוצא) שמתקדמת תמיד בכיוון <span class="mono" dir="ltr">t</span> מגדירה מעגל חוקי. בקוד הטורי לכל צומת 4 רגליים ⇒ מדידות זוגיות. זה המתכון ש-Stairway מכליל (שלב 7): שם לצמתים 6 ו-8 רגליים, והמרחב 7-ממדי.</p>');
   F.next();
   draw();
   UI.demo.run = () => { for (let i = 0; i < 10; i++) step(); };
@@ -2411,33 +2424,34 @@ UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קו�
   F.card('בוחרים קוד, בוחרים סוג שגיאה, ולוחצים על קיוביט כדי להזריק אותה <b>עכשיו</b>. לחיצה על <b>קשת</b> (ברשתות המשושים) = שגיאת מדידה: התוצאה הבאה שלה תירשם הפוכה. אחר כך מריצים סבבים: ⚑ מסמן גלאי שנדלק (עם מספר הסבב). למטה: תרשים מרחב־זמן — שורה לכל סבב, עמודה לכל פאה.');
   const codes = {
     hc: { nm: 'honeycomb 6×3', make: () => QE.honeycombCode(6, 3), det: QE.honeycombDetectors, view: 'honey' },
+    hc6: { nm: 'honeycomb 6×6', make: () => QE.honeycombCode(6, 6), det: QE.honeycombDetectors, view: 'honey', scale: 40 },
     css: { nm: 'CSS honeycomb 6×3', make: () => QE.cssHoneycombCode(6, 3), det: QE.cssDetectors, view: 'honey' },
     hyp: { nm: 'היפרבולי (Bolza)', make: () => QE.tilingCode(QE.BOLZA.faces, QE.BOLZA.col), det: QE.honeycombDetectors, view: 'disk' },
     st: { nm: 'Stairway 192', view: 'stair' }
   };
-  let key = 'hc', code, R, V, P = 'X', fired, hist, auto = null, errs, stair, pendM = new Set(), mErrs = [];
+  let key = 'hc', code, R, V, P = 'X', fired, hist, auto = null, errs, stair, pendM = new Set(), mErrs = [], mt = null; const models = {}, PCOL = ['#ffd166', '#ff9ff3', '#7bed9f', '#70a1ff', '#ffa502', '#eccc68', '#a29bfe', '#ff6b81', '#2ed573'];
   const bar = F.row(...Object.keys(codes).map(k => h('button', { 'data-k': k, onclick: () => init(k) }, codes[k].nm)));
   const st = F.stage(), chips = h('div', { class: 'row' }); F.el.append(chips);
   const pb = PA.map(p => h('button', { class: 'p' + p.toLowerCase(), onclick: () => { P = p; pb.forEach((b, i) => b.classList.toggle('on', PA[i] === P)); } }, 'שגיאת ' + p));
-  const bStep = h('button', { class: 'pri', onclick: () => step() }, 'סבב הבא ▸'), bAuto = h('button', { onclick: () => { if (auto) { clearInterval(auto); auto = null; bAuto.textContent = '▶ ניגון'; } else { auto = UI.every(step, 600); bAuto.textContent = '⏸ עצירה'; } } }, '▶ ניגון'), bRand = h('button', { onclick: () => inject(Math.floor(Math.random() * (key === 'st' ? stair.code.n : code.n))) }, '🎲 שגיאה אקראית'), bClr = h('button', { onclick: () => init(key) }, 'איפוס'), bDec = h('button', { onclick: decode }, '🧠 מפענח lookup'), bChk = h('button', { onclick: classify }, '🔎 מה עשתה השגיאה?'), bMode = h('button', { onclick: () => { if (!V || !V.edgeMid) return; V.pickEdges = !V.pickEdges; bMode.classList.toggle('on', V.pickEdges); msg.say(V.pickEdges ? '📏 מצב שגיאת מדידה: כל לחיצה בוחרת את הקשת הקרובה.' : 'חזרה לשגיאות קיוביט.', ''); } }, '📏 שגיאת מדידה'), bLad = h('button', { onclick: ladder }, '🪜 סולם מרחק'), bHint = h('button', { onclick: () => { hintOn = !hintOn; bHint.classList.toggle('on', hintOn); draw(); } }, 'רמז: מסלול לוגי');
-  F.row(...pb, bMode, bRand); F.row(bStep, bAuto, bDec, bChk, bLad, bHint, bClr); const lad = h('div');
+  const bStep = h('button', { class: 'pri', onclick: () => step() }, 'סבב הבא ▸'), bAuto = h('button', { onclick: () => { if (auto) { clearInterval(auto); auto = null; bAuto.textContent = '▶ ניגון'; } else { auto = UI.every(step, 600); bAuto.textContent = '⏸ עצירה'; } } }, '▶ ניגון'), bRand = h('button', { onclick: () => inject(Math.floor(Math.random() * (key === 'st' ? stair.code.n : code.n))) }, '🎲 שגיאה אקראית'), bClr = h('button', { onclick: () => init(key) }, 'איפוס'), bDec = h('button', { onclick: decode }, '🧠 מפענח lookup'), bChk = h('button', { onclick: classify }, '🔎 מה עשתה השגיאה?'), bMode = h('button', { onclick: () => { if (!V || !V.edgeMid) return; V.pickEdges = !V.pickEdges; bMode.classList.toggle('on', V.pickEdges); msg.say(V.pickEdges ? '📏 מצב שגיאת מדידה: כל לחיצה בוחרת את הקשת הקרובה.' : 'חזרה לשגיאות קיוביט.', ''); } }, '📏 שגיאת מדידה'), bMat = h('button', { onclick: matchRun }, '🧩 מפענח matching'), bLad = h('button', { onclick: ladder }, '🪜 סולם מרחק'), bHint = h('button', { onclick: () => { hintOn = !hintOn; bHint.classList.toggle('on', hintOn); draw(); } }, 'רמז: מסלול לוגי');
+  F.row(...pb, bMode, bRand); F.row(bStep, bAuto, bDec, bMat, bChk, bLad, bHint, bClr); const lad = h('div');
   const chal = F.steps(['אתגר 1: להזריק שגיאה על <b>שני</b> קיוביטים שאף גלאי לא יראה — ושלא מזיקה. לבדוק עם 🔎.', 'אתגר 2: להזריק שגיאה שאף גלאי לא יראה, ו<b>כן</b> מזיקה: שגיאה לוגית. (הרמז מצייר איזה Pauli לשים על איזה קיוביט.) לבדוק עם 🔎.', 'אתגר 3: שגיאה ש<b>מתגלה</b> — ובכל זאת המפענח מתקן אותה לא נכון. (רמז: כמעט כל המסלול הלוגי.) לבדוק עם 🔎.']); let hintOn = false; const chDone = new Set(); pb[0].classList.add('on');
   const msg = F.msg(); F.el.append(lad); const stt = F.stage();
   F.why('<p><b>מה רואים.</b> הסימולציה היא stabilizer tableau אמיתי עם Pauli frame: שגיאה הופכת כל תוצאת מדידה עתידית שלא מתחלפת איתה; גלאי = מכפלת תוצאות שערכה קבוע בלי רעש. ב-honeycomb: 12 תוצאות (פלקטה עכשיו מול לפני 3 סבבים). ב-CSS honeycomb: 6 תוצאות. ב-Stairway: גלאים מקומיים של 4 תוצאות וגלאים גדולים.</p><p><b>לנסות.</b> (0) שגיאת מדידה על קשת ב-honeycomb: שני המשושים שמשני צדי הקשת נדלקים, כל אחד <i>פעמיים</i> (ערך אחד שגוי בין שני ערכים נכונים) — חתימה שונה משגיאת קיוביט. (1) אותה שגיאה ב-honeycomb אחרי סבב אדום ואחרי סבב ירוק — מספר הגלאים שונה (2 או 4). (2) ב-CSS honeycomb: ' + UI.P('X') + ' מדליקה רק פלקטות ' + UI.P('Z') + ', ' + UI.P('Y') + ' את שני הסוגים. (3) שתי שגיאות <b>מאותו סוג כמו הקשת</b> (למשל ' + UI.P('X') + ' ו-' + UI.P('X') + ' על קשת ' + UI.P('XX') + ') על שני קצותיה, מיד אחרי שנמדדה — אף גלאי לא נדלק: <span class="mono" dir="ltr">P⊗P</span> הוא ה-check שזה עתה נמדד, כלומר איבר של ה-ISG, ולכן לא שגיאה בכלל. כך גם מיד <b>לפני</b> שהקשת נמדדת: השגיאה שווה למדידה הבאה ונבלעת בה. על קשת מהצבע השלישי — 4 גלאים; עם Pauli מסוג אחר — 2 או 4.</p><p><b>מפענח lookup.</b> הכפתור 🧠 מנסה כל שגיאת Pauli בודדת בכל אחד מחמשת גבולות הסבבים האחרונים, מריץ כל אחת מחדש במנוע, ומחזיר את אלה שתבנית הגלאים שלהן זהה לנצפית. זה מפענח מדויק לשגיאה בודדת ולא יותר.</p><p><b>Stairway.</b> כאן אין ציור מרחבי פשוט (7 ממדים…). מוצגים גלאים מקומיים (4 תוצאות) וגדולים (32 תוצאות), מחושבים מזוגיות ה-Pauli frame על התבניות שנבדקו ב-<a href="#test">בדיקות</a>. השגיאה נשארת במערכת; הגלאים מגיבים רק לשינוי, ולכן אחרי כחמישה צעדים שוב שקט.</p>');
   function init(k) {
     key = k; if (auto) { clearInterval(auto); auto = null; bAuto.textContent = '▶ ניגון'; }
     bar.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.getAttribute('data-k') === k));
-    st.innerHTML = ''; fired = new Map(); hist = []; errs = []; pendM = new Set(); mErrs = []; msg.say('');
+    st.innerHTML = ''; fired = new Map(); hist = []; errs = []; pendM = new Set(); mErrs = []; mt = null; msg.say('');
     if (k === 'st') { const C = QE.STAIR.codes['192'], c = QE.stairway(C.Lam, 240); stair = { code: c, big: C.big, T: 8, log: [], frame: QE.dense([], c.n), idx: new Map(), flip: [], m: 0, nErr: 0 }; for (let T = 0; T < 8; T++) runStair(true, T);
       st.append(h('div', { class: 'card', html: 'קוד Stairway <span class="mono" dir="ltr">[[192,16,4]]</span>. "שגיאה אקראית" מזריקה ' + UI.P('X') + '/' + UI.P('Y') + '/' + UI.P('Z') + ' (לפי הכפתור) על קיוביט אקראי; כל "סבב" הוא צעד זמן אחד (3 תת־צעדים, 192 מדידות). הגלאים מחושבים במדויק מזוגיות ה-Pauli frame: מקומיים (4 תוצאות) וגדולים (32 תוצאות). לשים לב: שגיאה שמוזרקת <i>בין</i> צעדים לעולם לא מדליקה גלאי מקומי — כל קיוביט משתתף בדיוק בשתיים מארבע המדידות של המעגל, והזוגיות נשמרת. גלאי מקומי תופס רק שגיאה שנופלת באמצע חצי־תא (או שגיאת מדידה). <a href="#l7">בשלב 7, תחנה ④, אפשר להזריק שגיאה בין תת־צעדים ולראות את שני הסוגים, עם התמונה המרחבית.</a>' })); draw(); return; }
     code = codes[k].make(); R = new QE.Runner(code, {}); for (let i = 0; i < 6; i++) R.step();
-    if (codes[k].view === 'honey') { V = new UI.HoneyView(code, { scale: 60 }); st.append(V.svg); V.on('qubit', inject); V.on('edge', e => { pendM.add(e); UI.beep('tick'); msg.say('📏 שגיאת מדידה: בפעם הבאה שהקשת הזאת תימדד, התוצאה שתירשם תהיה הפוכה (המצב עצמו לא נפגע).', ''); draw(); }); }
+    if (codes[k].view === 'honey') { V = new UI.HoneyView(code, { scale: codes[k].scale || 60 }); st.append(V.svg); V.on('qubit', inject); V.on('edge', e => { mt = null; pendM.add(e); UI.beep('tick'); msg.say('📏 שגיאת מדידה: בפעם הבאה שהקשת הזאת תימדד, התוצאה שתירשם תהיה הפוכה (המצב עצמו לא נפגע).', ''); draw(); }); }
     else { V = UI.makeDisk(code); st.append(V.svg); V.onQubit = inject; }
     draw();
   }
   function inject(q) {
     if (key === 'st') { stair.frame = QE.mul(stair.frame, QE.dense([[q, P]], stair.code.n)); stair.nErr++; errs.push(1); UI.beep('tick'); msg.say('⚡ ' + UI.P(P) + ' הוזרקה על קיוביט ' + q + ' לפני צעד ' + stair.T + '. השגיאה נשארת במערכת (אין כאן מפענח); הגלאים מגיבים רק לשינוי.', ''); draw(); return; }
-    R.error([[q, P]]); errs.push({ q, P, r: R.round }); UI.beep('tick'); msg.say('⚡ ' + UI.P(P) + ' על קיוביט ' + q + ', אחרי סבב ' + (R.round - 1) + '.', ''); draw();
+    mt = null; R.error([[q, P]]); errs.push({ q, P, r: R.round }); UI.beep('tick'); msg.say('⚡ ' + UI.P(P) + ' על קיוביט ' + q + ', אחרי סבב ' + (R.round - 1) + '.', ''); draw();
   }
   /* lookup decoder: try every single-qubit Pauli at every recent round boundary, replay exactly, and keep those reproducing the observed detector pattern */
   function decode() {
@@ -2459,6 +2473,25 @@ UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קו�
     const hit = sols.some(x => x.m != null ? mErrs.some(e => e.check === x.m && e.r === x.r) : errs.some(e => e.q === x.q && e.P === x.P && e.r === x.r));
     msg.say('🧠 נבדקו כל שגיאות ה-Pauli הבודדות וכל היפוכי המדידה הבודדים ב-5 הסבבים הרלוונטיים. <b>' + sols.length + '</b> מהן משחזרות בדיוק את תבנית הגלאים: ' + sols.slice(0, 4).map(x => x.m != null ? 'תוצאת מדידה הפוכה על קשת (' + code.checks[x.m].q.join(',') + ') בסבב ' + x.r : UI.P(x.P) + ' על קיוביט ' + x.q + ' אחרי סבב ' + (x.r - 1)).join(' · ') + (sols.length > 4 ? ' …' : '') + '. ' + (hit ? 'האמיתית ביניהן ✓. ' : '') + (sols.length > 1 ? 'כולן שקולות עד כדי checks שנמדדים ממילא.' : ''), 'ok'); UI.beep('ok');
     if (codes[key].view === 'honey') for (const x of sols) if (x.q != null) V.qubit(x.q, { stroke: '#ffd166', 'stroke-width': 3 });
+  }
+  /* minimum-weight perfect matching on the space-time detector graph (QE.faultModel / QE.matchDecode), then an exact check of error x correction */
+  function matchRun() {
+    if (key === 'st') { msg.say('מפענח ה-matching פועל על שלושת קודי המשושים/המתומנים: שם כל שגיאת קיוביט מדליקה שני גלאים. ב-Stairway הגלאים הגדולים אינם גרף כזה (המאמר משתמש במפענחים אחרים).', ''); return; }
+    if (!errs.length && !mErrs.length && !pendM.size) { msg.say('קודם להזריק שגיאה אחת או יותר (קיוביטים ו/או 📏 מדידה).', ''); return; }
+    const det = codes[key].det; if (auto) bAuto.click(); let ran = 0; for (; ran < 40; ran++) { const last = Math.max(...errs.map(e => e.r), ...mErrs.map(e => e.r)); if (!pendM.size && R.round >= last + 6) break; step(); }
+    const ev = []; for (const f of fired.values()) for (const r of f.rounds) ev.push({ k: f.hex + (f.P || ''), t: r, hex: f.hex }); ev.sort((a, b) => a.t - b.t || a.hex - b.hex);
+    const M = models[key] || (models[key] = QE.faultModel(code, det)), nInj = errs.length + mErrs.length;
+    if (!ev.length) { mt = null; draw(); msg.say('🧩 אף גלאי לא נדלק — אין מה להתאים. (אם השגיאה מזיקה בכל זאת, 🔎 יגלה.)', ''); return; }
+    const res = QE.matchDecode(M, ev);
+    if (res.fail) { mt = null; draw(); msg.say('🧩 ' + (res.fail === 'many' ? 'יותר מ-18 גלאים דולקים — ההתאמה המדויקת כאן (תכנון דינמי על תת־קבוצות) מוגבלת ל-18.' : 'לא נמצאה התאמה (' + res.fail + ').'), 'bad'); return; }
+    const all = errs.map(e => ({ q: e.q, P: e.P, r: e.r })).concat(mErrs.map(e => ({ check: e.check, r: e.r }))), after = QE.replayFaults(code, det, all.concat(res.corr), R.round + 6), ok = !after.sig.length && after.clean;
+    mt = { ev, pairs: res.pairs, corr: res.corr, ok }; draw();
+    const pr = res.pairs.map((p, i) => '<span style="color:' + PCOL[i % PCOL.length] + '">' + String.fromCharCode(0x2460 + i) + ' פאה ' + ev[p.a].hex + ' <span class="mono" dir="ltr">t=' + ev[p.a].t + '</span> ↔ פאה ' + ev[p.b].hex + ' <span class="mono" dir="ltr">t=' + ev[p.b].t + '</span>, מרחק ' + p.d + '</span>').join(' · ');
+    const co = res.corr.slice().sort((a, b) => a.r - b.r).map(f => UI.P(f.P) + '<sub>' + f.q + '</sub><span class="sub" style="font-size:12px"> לפני סבב ' + f.r + '</span>').join(', ');
+    msg.say('🧩 <b>' + ev.length + '</b> גלאים ← <b>' + res.pairs.length + '</b> זוגות, משקל כולל <span class="mono" dir="ltr">' + res.weight + '</span> (ההסבר הקל ביותר בגרף הגלאים; הוזרקו ' + nInj + ').' + (ran ? ' הורצו עוד ' + ran + ' סבבים כדי שכל הגלאים יופיעו.' : '') + '<br>' + pr + '<br>התיקון (טבעות לבנות): ' + (co || '—') + '.<br>'
+      + (ok ? '<b>✓ בדיקה מדויקת: שגיאה × תיקון לא מדליקה גלאים ולא נוגעת בקיוביט הלוגי.</b>' + (res.weight < nInj ? ' ההסבר של המפענח קל מהשגיאה שהוזרקה, אבל שקול לה.' : '')
+        : '<b>✗ בדיקה מדויקת: שגיאה × תיקון = אופרטור לוגי.</b> ההתאמה הקלה ביותר מסבירה את הגלאים, אבל היא לא מה שקרה — וההפרש עוטף את המשטח. כך matching נכשל: כשמספר השגיאות מגיע לחצי המרחק, יש הסבר שגוי שקל (או שווה) להסבר הנכון, ולמפענח אין דרך להבדיל.' + (key === 'hyp' ? ' בקוד Bolza המרחק המשובץ הוא 2, ולכן זה קורה כבר לשגיאה בודדת.' : '')), ok ? 'ok' : 'bad');
+    UI.beep(ok ? 'ok' : 'bad');
   }
   /* exact classification of everything injected so far: replay all faults (qubit errors and measurement flips), run 9 more rounds,
      look at detectors and at the record-relative frame; if detected, also ask the lookup decoder and apply its answer */
@@ -2548,12 +2581,21 @@ UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קו�
       V.gT.innerHTML = ''; for (const [id, t] of fh) for (const [x, y, sc] of V.fC[id]) if (sc > .35) V.gT.append(s('text', { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 16 * sc + 3, fill: '#fff', 'font-weight': 700, text: '⚑' + t.join(' ') }));
       for (let q = 0; q < code.n; q++) V.qEls[q].forEach(el => el.setAttribute('fill', '#cfd6e4')); for (const e of errs) V.qEls[e.q].forEach(el => el.setAttribute('fill', UI.COL[e.P]));
     }
+    if (mt) { const honey = codes[key].view === 'honey';
+      const tag = new Map(); mt.pairs.forEach((p, i) => { for (const e of [mt.ev[p.a], mt.ev[p.b]]) { if (!tag.has(e.hex)) tag.set(e.hex, new Set()); tag.get(e.hex).add(i); } });
+      for (const [hex, set] of tag) { const txt = [...set].map(i => i < 20 ? String.fromCharCode(0x2460 + i) : '#').join(''); if (honey) V.text(V.hexC[hex][0], V.hexC[hex][1] + 17, txt, { 'font-size': 15, fill: '#fff', 'font-weight': 800, stroke: '#0b0e14', 'stroke-width': .5 }); else for (const [x, y, sc] of V.fC[hex]) if (sc > .35) V.gT.append(s('text', { x, y: y + 22 * sc, 'text-anchor': 'middle', 'font-size': 15 * sc + 3, fill: '#ffd166', 'font-weight': 800, text: txt })); }
+      for (const f of mt.corr) { if (honey) V.qubit(f.q, { stroke: '#fff', 'stroke-width': 3, r: 8 }); else V.qEls[f.q].forEach(el => { el.setAttribute('stroke', '#fff'); el.setAttribute('stroke-width', 3.5); }); } }
+    else if (codes[key].view === 'disk') for (let q = 0; q < code.n; q++) V.qEls[q].forEach(el => { el.setAttribute('stroke', '#0a0d13'); el.setAttribute('stroke-width', 1); });
     chips.append(h('span', { class: 'chip', html: 'סבב <b>' + R.round + '</b>' }), h('span', { class: 'chip', html: 'נמדד: <b style="color:' + (lab ? UI.COL[lab[1]] : UI.CCOL[c]) + '">' + (lab ? lab[1] + lab[1] + ' על ' + UI.FAMN[lab[0]] : PA[c] + PA[c]) + '</b>' }), h('span', { class: 'chip', html: 'שגיאות: <b>' + errs.length + '</b>' }), h('span', { class: 'chip', html: 'גלאים שנדלקו: <b>' + [...fired.values()].reduce((a, f) => a + f.rounds.length, 0) + '</b>' }));
     // space-time strip: rows = rounds (newest on top), columns = faces
-    const rows = hist.slice(-12).reverse(), nf = code.hexes.length, cw = Math.min(26, 560 / nf), svg = s('svg', { viewBox: '0 0 ' + (60 + nf * cw) + ' ' + (22 + Math.max(1, rows.length) * 18), style: 'max-height:260px', direction: 'ltr' });
+    const rows = hist.slice(mt ? -18 : -12).reverse(), nf = code.hexes.length, cw = Math.min(26, 560 / nf), svg = s('svg', { viewBox: '0 0 ' + (60 + nf * cw) + ' ' + (22 + Math.max(1, rows.length) * 18), style: 'max-height:260px', direction: 'ltr' });
     code.hexes.forEach((hx, i) => svg.append(s('rect', { x: 56 + i * cw, y: 2, width: cw - 3, height: 10, rx: 2, fill: lab ? UI.FAM[hx.c] : UI.CCOL[hx.c] })));
     rows.forEach((rw, j) => { svg.append(s('text', { x: 50, y: 30 + j * 18, 'text-anchor': 'end', 'font-size': 11, fill: '#8d99b0', text: 't=' + rw.r })); code.hexes.forEach((hx, i) => svg.append(s('rect', { x: 56 + i * cw, y: 20 + j * 18, width: cw - 3, height: 14, rx: 3, fill: rw.row.includes(hx.id) ? '#ffd166' : '#1a2130' }))); });
-    stt.append(h('div', { class: 'sub', style: 'font-size:13px' }, 'מרחב־זמן: זמן למעלה, כל עמודה פאה; צהוב = גלאי נדלק'), svg);
+    if (mt) { const cx = e => 56 + code.hexes.findIndex(hx => hx.id === e.hex) * cw + (cw - 3) / 2, cy = e => { const j = rows.findIndex(rw => rw.r === e.t); return j < 0 ? null : 27 + j * 18; };
+      mt.pairs.forEach((p, i) => { const a = mt.ev[p.a], b = mt.ev[p.b], ya = cy(a), yb = cy(b), col = PCOL[i % PCOL.length]; if (ya == null || yb == null) return; const xa = cx(a), xb = cx(b), bend = Math.abs(xa - xb) < 1 ? 14 : 0;
+        svg.append(s('path', { d: 'M' + xa + ' ' + ya + ' Q' + ((xa + xb) / 2 + bend) + ' ' + ((ya + yb) / 2 - (bend ? 0 : 9)) + ' ' + xb + ' ' + yb, fill: 'none', stroke: col, 'stroke-width': 2.6, 'stroke-linecap': 'round' }));
+        for (const [x, y] of [[xa, ya], [xb, yb]]) svg.append(s('circle', { cx: x, cy: y, r: 6.5, fill: col, stroke: '#0b0e14', 'stroke-width': 1.2 }), s('text', { x, y: y + 3.2, 'text-anchor': 'middle', 'font-size': 8.5, 'font-weight': 800, fill: '#0b0e14', text: String(i + 1) })); }); }
+    stt.append(h('div', { class: 'sub', style: 'font-size:13px' }, 'מרחב־זמן: זמן למעלה, כל עמודה פאה; צהוב = גלאי נדלק' + (mt ? '; קשת צבעונית = זוג שהמפענח התאים (המרחק בגרף הגלאים עובר גם דרך המרחב, לא רק לאורך העמודה)' : '')), svg);
     if (errs.length && [...fired.values()].length) F.stars(Math.min(3, 1 + new Set((UI.save.sb || []).concat([key])).size)), UI.save.sb = [...new Set((UI.save.sb || []).concat([key]))], UI.store();
   }
   init('hc');
@@ -2562,6 +2604,9 @@ UI.addLevel({ id: 'l8', num: 8, title: 'ארגז חול', aha: 'לבחור קו�
   UI.demo.ch2 = () => { const L = QE.prod(QE.honeycombCycle(code, 1, 2).map(i => code.edges[i].sp), code.n); for (const [q, Pp] of QE.sparse(L, code.n)) { P = Pp; inject(q); } hintOn = true; draw(); classify(); };
   UI.demo.ch3 = () => { const L = QE.sparse(QE.prod(QE.honeycombCycle(code, 1, 2).map(i => code.edges[i].sp), code.n), code.n); for (const [q, Pp] of L.slice(0, 5)) { P = Pp; inject(q); } hintOn = true; draw(); classify(); };
   UI.demo.lad = () => { ladder(); };
+  UI.demo.mat = () => { init('hc6'); P = 'X'; inject(20); step(); P = 'Z'; inject(47); V.fire('edge', 30); matchRun(); };
+  UI.demo.mat2 = () => { init('hyp'); P = 'X'; inject(3); matchRun(); };
+  UI.demo.mat3 = () => { P = 'Y'; inject(7); step(); step(); P = 'X'; inject(22); matchRun(); };
   UI.demo.me = () => { V.fire('edge', 10); for (let i = 0; i < 8; i++) step(); decode(); };
   UI.demo.css = () => { init('css'); P = 'Y'; inject(7); for (let i = 0; i < 7; i++) step(); };
   UI.demo.hyp = () => { init('hyp'); inject(3); for (let i = 0; i < 5; i++) step(); };
