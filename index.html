@@ -97,6 +97,8 @@ button.hint{animation:bhint 1.2s ease-in-out infinite alternate}
 .ehint{animation:ehint 1.1s ease-in-out infinite alternate}
 @keyframes ehint{from{stroke-opacity:.3}to{stroke-opacity:.85}}
 .nw{white-space:nowrap}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#1d2340;border:1px solid #5a6cf0;border-radius:12px;padding:10px 16px;z-index:50;box-shadow:0 8px 30px #0008;display:flex;gap:10px;align-items:center;animation:pop .35s ease-out;transition:opacity .6s;max-width:92vw;flex-wrap:wrap;justify-content:center}
+.toast.out{opacity:0}.toast .tlink{color:#ffd166;font-weight:700;text-decoration:none}
 .route{border-color:#3b3470;background:linear-gradient(180deg,#191a33,#131726);margin-top:14px}
 .routehead{margin-bottom:4px}
 .pathmap{display:block;width:100%;max-width:560px;height:auto;margin:4px auto 2px}
@@ -937,7 +939,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = QE; else r
 'use strict';
 const QE = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.QE;
 const T = [];
-const add = (name, fn, heavy) => T.push({ name, fn, heavy: !!heavy });
+const add = (name, fn, heavy) => T.push({ name, fn, heavy: !!heavy, nodeOnly: heavy === 'node' });
 
 add('Pauli: XX,ZZ על אותו זוג מתחלפים; XX(0,1),ZZ(1,2) לא', () => {
   const n = 3, a = QE.dense(QE.P('X0 X1'), n), b = QE.dense(QE.P('Z0 Z1'), n), c = QE.dense(QE.P('Z1 Z2'), n);
@@ -1154,17 +1156,28 @@ add('Stairway [[192,16,4]]: המרחק המשובץ (ISG, כשכל זוג שנמ
     if (!QE.cssIsLogical(m.css, phys, P) || QE.embeddedWeight(phys, m.pairs) !== 4) return false; }
   return true;
 });
-add('Stairway [[192,16,4]]: בלי איחוד הזוגות (משקל פיזי רגיל ב-ISG) אין אופרטור לוגי במשקל ≤4 — המרחק 4 הוא של הקוד המשובץ', () => {
-  const code = QE.stairway(QE.STAIR.codes['192'].Lam, 17);
-  for (let sub = 0; sub < 3; sub++) { const c = QE.stairMoment(code, sub).css; if (QE.cssMinWeight(c.HZ, c.HX, c.n).w !== Infinity || QE.cssMinWeight(c.HX, c.HZ, c.n).w !== Infinity) return false; }
+add('Stairway [[192,16,4]]: בלי איחוד הזוגות, המרחק הפיזי של ה-ISG (משקל Pauli רגיל) הוא בדיוק 6 — חיפוש ממצה על כל 1,179,809 תת־הקבוצות של ≤3 קיוביטים, לכל תת־צעד ולכל סוג: X: 6, >6, 6; Z: >6 תמיד. המרחק 4 שייך לקוד המשובץ', () => {
+  const code = QE.stairway(QE.STAIR.codes['192'].Lam, 17), want = [[6, Infinity], [Infinity, Infinity], [6, Infinity]];
+  for (let sub = 0; sub < 3; sub++) { const c = QE.stairMoment(code, sub).css, x = QE.cssDistExhaust(c.HZ, c.HX, c.n, 3), z = QE.cssDistExhaust(c.HX, c.HZ, c.n, 3); if (x.w !== want[sub][0] || z.w !== want[sub][1] || x.subsets !== 1179809) return false;
+    if (QE.cssMinWeight(c.HZ, c.HX, c.n).w !== Infinity || QE.cssMinWeight(c.HX, c.HZ, c.n).w !== Infinity) return false; }
   return true;
 });
+add('החיפוש הממצה במיון (cssDistExhaust) מסכים עם החיפוש הישיר (cssMinWeight) על הקוד המשובץ של 192 בכל תת־צעד ובשני הסוגים', () => {
+  const code = QE.stairway(QE.STAIR.codes['192'].Lam, 17);
+  for (let sub = 0; sub < 3; sub++) { const g = QE.stairMoment(code, sub).mg; if (QE.cssDistExhaust(g.HZ, g.HX, g.n, 2).w !== QE.cssMinWeight(g.HZ, g.HX, g.n).w || QE.cssDistExhaust(g.HX, g.HZ, g.n, 2).w !== QE.cssMinWeight(g.HX, g.HZ, g.n).w) return false; }
+  return true;
+});
+add('Stairway [[288,14,9]]: חסם תחתון משלנו — חיפוש ממצה על כל תת־הקבוצות של ≤4 קיוביטים אפקטיביים (43,268,956 / 43,268,956 / 89,880,967 לכל סוג) בשלושת תתי־הצעדים: אין אופרטור לוגי במשקל ≤8 ⇒ d ≥ 9; יחד עם העד במשקל 9: המרחק המשובץ = 9 בדיוק [Table I: 9 ≤ d ≤ 10] (node בלבד: ~0.7GB, ~40 שניות)', () => {
+  if (typeof process === 'undefined') return false; const code = QE.stairway(QE.STAIR.codes['288'].Lam, 17), N = [43268956, 43268956, 89880967];
+  for (let sub = 0; sub < 3; sub++) { const g = QE.stairMoment(code, sub).mg, x = QE.cssDistExhaust(g.HZ, g.HX, g.n, 4), z = QE.cssDistExhaust(g.HX, g.HZ, g.n, 4); if (x.w !== Infinity || z.w !== Infinity || x.subsets !== N[sub] || z.subsets !== N[sub]) return false; }
+  return Math.min(...QE.STAIR.codes['288'].dWit.map(w => w.w)) === 9;
+}, 'node');
 function witTest(key, best) { return () => {
   const c = QE.STAIR.codes[key], code = QE.stairway(c.Lam, 17); let mn = Infinity;
   for (const wt of c.dWit) { const m = QE.stairMoment(code, wt.sub); if (!QE.cssIsLogical(m.css, wt.q, wt.P) || QE.embeddedWeight(wt.q, m.pairs) !== wt.w) return false; mn = Math.min(mn, wt.w); }
   return mn === best;
 }; }
-add('Stairway [[288,14,9≤d≤10]]: אופרטור לוגי מפורש על 9 קיוביטים אפקטיביים (מתחלף עם ה-ISG ואינו בו) ⇒ מרחק משובץ ≤ 9; יחד עם החסם התחתון של המאמר (מצוטט) d = 9', witTest('288', 9), true);
+add('Stairway [[288,14,9≤d≤10]]: אופרטור לוגי מפורש על 9 קיוביטים אפקטיביים (מתחלף עם ה-ISG ואינו בו) ⇒ מרחק משובץ ≤ 9', witTest('288', 9), true);
 add('Stairway [[576,14,≤20]]: אופרטור לוגי מפורש על 18 קיוביטים אפקטיביים ⇒ מרחק משובץ ≤ 18 (במאמר: ≤ 20)', witTest('576', 18), true);
 add('Floquet היפרבולי שני: ריצוף 8.8.8 על משטח בגנוס 3 (המפה הרגולרית {8,3}, הדואלית למפת Dyck): V=32, E=48, F=12, χ=−4 ⇒ k=6; המנוע: k=6, מרחק משובץ 2 בכל שלושת הצבעים ⇒ [[32,6,2]] [Higgott–Breuckmann Table I]', () => {
   const T = QE.tilingCode(QE.DYCK.faces, QE.DYCK.col); if (T.n !== 32 || T.E !== 48 || T.F !== 12 || T.chi !== -4 || !T.faces.every(f => f.length === 8)) return false;
@@ -1244,7 +1257,7 @@ QE.tests = T;
 QE.runTests = function (log, heavy, done) {
   let i = 0; const next = () => {
     if (i >= T.length) { if (done) done(); return; }
-    const t = T[i++]; if (t.heavy && !heavy) { log(t.name, null, 0); return setTimeout(next, 0); }
+    const t = T[i++]; if ((t.heavy && !heavy) || (t.nodeOnly && typeof process === 'undefined')) { log(t.name, null, 0); return setTimeout(next, 0); }
     const t0 = Date.now(); let ok = false; try { ok = !!t.fn(); } catch (e) { ok = false; if (typeof console !== 'undefined') console.log('[test] EXC ' + e.message); }
     log(t.name, ok, Date.now() - t0); setTimeout(next, 0);
   }; next();
@@ -1278,7 +1291,14 @@ const KEY = 'floquet-dance';
 UI.save = (function () { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
 if (!UI.save.stars) UI.save.stars = {};
 UI.store = () => { try { localStorage.setItem(KEY, JSON.stringify(UI.save)); } catch (e) { } };
-UI.setStars = (id, n) => { if ((UI.save.stars[id] || 0) < n) { UI.save.stars[id] = n; UI.store(); UI.beep('win'); } const el = document.querySelector('.top .stars'); if (el) el.innerHTML = UI.starHtml(UI.save.stars[id] || 0); };
+UI.setStars = (id, n) => { if ((UI.save.stars[id] || 0) < n) { UI.save.stars[id] = n; UI.store(); UI.beep('win'); UI.toast && UI.toast(id, n); } const el = document.querySelector('.top .stars'); if (el) el.innerHTML = UI.starHtml(UI.save.stars[id] || 0); };
+/* small toast when a star is earned; on 3 stars it links to the next level */
+UI.toast = function (id, n) {
+  const old = document.querySelector('.toast'); if (old) old.remove();
+  const i = UI.LEVELS.findIndex(L => L.id === id), N = UI.LEVELS[i + 1];
+  const el = h('div', { class: 'toast', role: 'status' }, h('span', { class: 'stars', html: UI.starHtml(n) }), ' ', n >= 3 ? 'השלב הושלם!' : 'כוכב ' + n + ' מתוך 3', n >= 3 && N && N.mount ? h('a', { href: '#' + N.id, class: 'tlink' }, 'לשלב ' + N.num + ': ' + N.title + ' ←') : null);
+  document.body.append(el); UI.later(() => el.classList.add('out'), n >= 3 ? 7000 : 3200); UI.later(() => el.remove(), n >= 3 ? 7800 : 4000);
+};
 UI.starHtml = n => [0, 1, 2].map(i => `<span class="${i < n ? 'on' : 'off'}">★</span>`).join('');
 /* ---- sound: the synth lives in b_anim.js (UI.beep); this stub only covers load order ---- */
 UI.mute = !!UI.save.mute; UI.beep = function () { };
