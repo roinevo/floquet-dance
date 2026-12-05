@@ -91,6 +91,7 @@ input.speed{width:92px;accent-color:var(--acc)}
 .stlink{animation:dash 1.2s linear infinite}
 @keyframes dash{to{stroke-dashoffset:-20}}
 .heroviz{max-width:230px;margin:4px auto 0;opacity:.95}.heroviz svg{display:block;width:100%;height:auto}
+.kup{color:var(--ok);font-size:12px}.kdn{color:var(--bad);font-size:12px}
 .route{border-color:#3b3470;background:linear-gradient(180deg,#191a33,#131726);margin-top:14px}
 .routehead{margin-bottom:4px}
 .pathmap{display:block;width:100%;max-width:560px;height:auto;margin:4px auto 2px}
@@ -2196,11 +2197,13 @@ UI.addLevel({ id: 'l6', num: 6, title: 'קודי BB', aha: 'שני פולינו�
   const mono = ([a, b]) => (a === 0 && b === 0) ? '1' : (a ? 'x' + (a > 1 ? sup(a) : '') : '') + (b ? 'y' + (b > 1 ? sup(b) : '') : '');
   const sup = n => String(n).split('').map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('');
   const poly = P => P.map(mono).join(' + ');
+  let lastK = null;
   function calc(presetIdx) {
-    code = QE.bb(cur.l, cur.m, cur.A, cur.B);
+    const prevK = code ? code.k : null; code = QE.bb(cur.l, cur.m, cur.A, cur.B); lastK = prevK;
+    if (prevK != null && prevK !== code.k) UI.beep(code.k > prevK ? 'ok' : 'bad');
     const pre = UI.BBP.find(p => p.l === cur.l && p.m === cur.m && JSON.stringify(p.A) === JSON.stringify(cur.A) && JSON.stringify(p.B) === JSON.stringify(cur.B));
     chips.innerHTML = '';
-    chips.append(h('span', { class: 'chip', html: '<span class="mono" dir="ltr">ℓ×m = ' + cur.l + '×' + cur.m + '</span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">n = 2ℓm = <b>' + code.n + '</b></span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">rank H<sub>X</sub> = ' + code.rankX + ', rank H<sub>Z</sub> = ' + code.rankZ + '</span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">k = n − rank H<sub>X</sub> − rank H<sub>Z</sub> = <b style="color:var(--gold)">' + code.k + '</b></span>' }), h('span', { class: 'chip', html: 'משקל check: <b>' + code.weight + '</b>' }), h('span', { class: 'chip', html: 'מתחלפים: <b>' + (code.commute ? '✓' : '✗') + '</b>' }), h('span', { class: 'chip', html: pre ? 'מרחק <span class="mono" dir="ltr">d = ' + pre.d + '</span> <span class="sub">(' + (pre.own ? 'קוד טורי 6×6, ידוע' : pre.own2 ? 'לא חושב; זה הקוד הסטטי שמופע ה-Stairway [[192,16,4]] בנוי ממנו — שלב 7' : 'מצוטט, Bravyi et al.') + ')</span>' : 'מרחק: <span class="sub">לא חושב</span>' }));
+    chips.append(h('span', { class: 'chip', html: '<span class="mono" dir="ltr">ℓ×m = ' + cur.l + '×' + cur.m + '</span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">n = 2ℓm = <b>' + code.n + '</b></span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">rank H<sub>X</sub> = ' + code.rankX + ', rank H<sub>Z</sub> = ' + code.rankZ + '</span>' }), h('span', { class: 'chip', html: '<span class="mono" dir="ltr">k = n − rank H<sub>X</sub> − rank H<sub>Z</sub> = <b class="kval" style="color:var(--gold);display:inline-block">' + code.k + '</b></span>' + (lastK != null && lastK !== code.k ? ' <span class="' + (code.k > lastK ? 'kup' : 'kdn') + '">' + (code.k > lastK ? '▲' : '▼') + ' היה ' + lastK + '</span>' : '') }), h('span', { class: 'chip', html: 'משקל check: <b>' + code.weight + '</b>' }), h('span', { class: 'chip', html: 'מתחלפים: <b>' + (code.commute ? '✓' : '✗') + '</b>' }), h('span', { class: 'chip', html: pre ? 'מרחק <span class="mono" dir="ltr">d = ' + pre.d + '</span> <span class="sub">(' + (pre.own ? 'קוד טורי 6×6, ידוע' : pre.own2 ? 'לא חושב; זה הקוד הסטטי שמופע ה-Stairway [[192,16,4]] בנוי ממנו — שלב 7' : 'מצוטט, Bravyi et al.') + ')</span>' : 'מרחק: <span class="sub">לא חושב</span>' }));
     // editor
     ed.innerHTML = ''; ed.append(h('div', { html: '<span class="mono" dir="ltr">A = ' + poly(cur.A) + '</span> &nbsp;·&nbsp; <span class="mono" dir="ltr">B = ' + poly(cur.B) + '</span>', style: 'direction:ltr;text-align:left;font-size:17px;margin-bottom:6px' }));
     for (const [nm, P] of [['A', cur.A], ['B', cur.B]]) P.forEach((t, i) => { const row = h('div', { class: 'row', style: 'direction:ltr;gap:4px;margin:3px 0' }, h('span', { class: 'mono', style: 'width:92px' }, nm + (i + 1) + ' = ' + mono(t)));
