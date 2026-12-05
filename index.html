@@ -809,6 +809,20 @@ QE.mergePairs = function (css, pairs) {
   const HX = proj(X), HZ = proj(Z);
   return { n: keep.length, HX, HZ, keep, k: keep.length - HX.length - HZ.length };
 };
+/* A more aggressive variant of the embedded code, used only to show how the number depends on the definition: merge EVERY weight-2
+   stabilizer P_a P_b present in the ISG (also pairs measured in earlier sub-steps that nothing has disturbed since), cluster by cluster.
+   Returns the merged CSS code plus {pairs: number of weight-2 stabilizers found}. */
+QE.mergeStabPairs = function (css) {
+  const n = css.n, all = [];
+  for (const [P, M] of [['X', css.HX], ['Z', css.HZ]]) { const B = M.map(r => r.slice()), rk = QE.rref(B, n).rank, pr = new Map();
+    for (let i = 0; i < rk; i++) for (let q = 0; q < n; q++) if (QE.getb(B[i], q)) { pr.set(q, i); break; }
+    const inSpan = (a, b) => { const v = new Uint32Array((n + 31) >>> 5); QE.setb(v, a); QE.setb(v, b); for (let q = 0; q < n; q++) if (QE.getb(v, q)) { const i = pr.get(q); if (i == null) return false; for (let k = 0; k < v.length; k++) v[k] ^= B[i][k]; } return true; };
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if (inSpan(a, b)) all.push([a, b, P]); }
+  const par = new Map(), typ = new Map(), find = x => { while (par.get(x) !== x) x = par.get(x); return x; };
+  for (const [a, b, P] of all) { for (const q of [a, b]) { if (!par.has(q)) par.set(q, q); if (typ.has(q) && typ.get(q) !== P) throw new Error('qubit in XX and ZZ pairs'); typ.set(q, P); } const ra = find(a), rb = find(b); if (ra !== rb) par.set(rb, ra); }
+  const pairs = []; for (const q of par.keys()) { const r = find(q); if (q !== r) pairs.push(typ.get(q) === 'Z' ? [r, q, 'Z'] : [q, r, 'X']); }
+  const mg = QE.mergePairs(css, pairs); mg.pairs = all.length; return mg;
+};
 /* number of effective qubits a physical operator touches: a just-measured pair counts once */
 QE.embeddedWeight = function (qs, pairs) { const rep = new Map(); for (const [a, b] of pairs) { rep.set(a, a); rep.set(b, a); } return new Set(qs.map(q => rep.has(q) ? rep.get(q) : q)).size; };
 /* Exhaustive search (weights 1..4) for the lightest vector in ker(H) that is not in rowspace(G) (H, G: the two halves of a CSS code).
@@ -1308,6 +1322,18 @@ function bbDist(n, h, d) { return () => { const g = QE.bb(...BBT[n]); if (g.n !=
 add('BB [[72,12,6]]: המרחק מחושב בחיפוש ממצה — אין אופרטור לוגי במשקל ≤4, והקל ביותר במשקל 6, בשני הסוגים [Bravyi et al. Table 3]', bbDist(72, 3, 6));
 add('BB [[90,8,10]]: מרחק 10 בחיפוש ממצה (46,626,034 תת־קבוצות לכל סוג; אין אופרטור לוגי במשקל ≤8) [Bravyi et al. Table 3]', bbDist(90, 5, 10), 'node');
 add('BB [[108,8,10]]: מרחק 10 בחיפוש ממצה (117,038,314 תת־קבוצות לכל סוג) [Bravyi et al. Table 3]', bbDist(108, 5, 10), 'node');
+
+/* ---- sensitivity of the embedded distance to the merging rule ---- */
+add('רגישות להגדרה, קוד 192: גם כשמאחדים כל זוג שעדיין מיוצב ב-ISG (84 / 192 / 180 מייצבים במשקל 2, לא רק 72 / 72 / 48 הזוגות של תת־הצעד האחרון) המרחק נשאר 4 בכל תת־צעד', () => {
+  const code = QE.stairway(QE.STAIR.codes['192'].Lam, 17), np = [84, 192, 180];
+  for (let sub = 0; sub < 3; sub++) { const m = QE.stairMoment(code, sub), g = QE.mergeStabPairs(m.css); if (g.pairs !== np[sub] || g.k !== 16) return false; if (Math.min(QE.cssDistExhaust(g.HZ, g.HX, g.n, 2).w, QE.cssDistExhaust(g.HX, g.HZ, g.n, 2).w) !== 4) return false; }
+  return true;
+});
+add('רגישות להגדרה, קוד 288: באיחוד של כל הזוגות שעדיין מיוצבים המרחק יורד מ-9 ל-8 (חיפוש ממצה עד משקל 8: 8 אחרי תת־צעד 1 ו-3, >8 אחרי תת־צעד 2) — מתחת לחסם התחתון 9 של המאמר, כלומר זו לא ההגדרה שלו', () => {
+  const code = QE.stairway(QE.STAIR.codes['288'].Lam, 17), want = [8, Infinity, 8];
+  for (let sub = 0; sub < 3; sub++) { const g = QE.mergeStabPairs(QE.stairMoment(code, sub).css); if (g.k !== 14 || Math.min(QE.cssDistExhaust(g.HZ, g.HX, g.n, 4).w, QE.cssDistExhaust(g.HX, g.HZ, g.n, 4).w) !== want[sub]) return false; }
+  return true;
+}, 'node');
 
 QE.tests = T;
 /* run sequentially (async-friendly). log(name, ok, ms) */
@@ -2743,7 +2769,7 @@ UI.addLevel({ id: 'l7', num: 7, title: 'קודי Stairway', aha: 'מטים את 
   }
   F.row(h('button', { class: 'pri', onclick: () => distRun('192') }, 'לחשב עכשיו: 192'), h('button', { onclick: () => distRun('288') }, 'לבדוק את העד: 288'), h('button', { onclick: () => distRun('576') }, 'לבדוק את העד: 576'));
   F.el.append(outX);
-  F.card('<span style="font-size:14px"><b>הסתייגויות והשוואה.</b> (1) הקריאה שלנו של ההגדרה: מאחדים את הזוגות שנמדדו בתת־הצעד האחרון, ובודקים אחרי כל תת־צעד. ל-192 זה נותן בדיוק את ה-4 של המאמר; אם המאמר בודק רק חלק מהרגעים, הערכים שלו לקודים הגדולים יכולים להיות גבוהים משלנו. (2) בלי האיחוד, במשקל Pauli רגיל, המרחק של ה-ISG בקוד 192 הוא 6 (חיפוש ממצה, ב-<span class="mono" dir="ltr">#test</span>) — ה-4 נובע מספירת זוג שנמדד כתקלה אחת. למרחק ברמת המעגל <span class="mono" dir="ltr">d<sub>circ</sub></span> יש כאן רק חסם עליון: אופרטור לוגי משובץ במשקל <span class="mono" dir="ltr">w</span> הוא <span class="mono" dir="ltr">w</span> תקלות EM3 בו־זמניות שלא מתגלות (נבדק ישירות במעגל); המאמר מחפש גם תקלות בזמנים שונים, ומוצא פחות (מצוטט בהמשך).<br><b>ומה עם הקוד הסטטי שמאחור?</b> חיפוש ממצה (חישוב שלנו) על קודי ה-BB במשקל 8 מתחנה ④: <span class="mono" dir="ltr">[[48,16,4]]</span>, <span class="mono" dir="ltr">[[72,14,8]]</span>, <span class="mono" dir="ltr">[[144,14, 11 ≤ d ≤ 14]]</span>. ב-288 המרחק המשובץ של Stairway (9) <b>אינו</b> המרחק של הקוד הסטטי (8): רק מקומית שתי הרשתות זהות; תנאי השפה <span class="mono" dir="ltr">Λ′</span> מפותלים בזמן (לכל וקטור יש רכיב <span class="mono" dir="ltr">j₀</span> — "a form of time-vortex", §III B; ראו במילון), כך שקוד ה-Stairway איננו פשוט "המעגל של הקוד הסטטי". המאמר מפנה שם ל-Kishony–Berg, <i>Increasing the distance of topological codes with time vortex defects</i> (<a href="https://arxiv.org/abs/2502.12236" target="_blank" rel="noopener">arXiv:2502.12236</a>).</span>');
+  F.card('<span style="font-size:14px"><b>הסתייגויות והשוואה.</b> (1) <b>המספר תלוי בהגדרה.</b> כאן מאחדים רק את הזוגות שנמדדו בתת־הצעד האחרון, ובודקים אחרי כל תת־צעד: 4 ו-9, בהתאמה למאמר (4; 9–10). אם מאחדים <i>כל</i> זוג שעדיין מיוצב ב-ISG (גם ממדידות של תת־צעדים קודמים שדבר לא הפריע להן), 192 נשאר 4 אבל 288 יורד ל-<b>8</b> (חיפוש ממצה, <span class="mono" dir="ltr">node</span>) — מתחת לחסם התחתון של המאמר, כך שכנראה לא כך המאמר סופר. ואם המאמר בודק רק חלק מהרגעים, הערכים שלו יכולים להיות גבוהים משלנו. (2) בלי האיחוד, במשקל Pauli רגיל, המרחק של ה-ISG בקוד 192 הוא 6 (חיפוש ממצה, ב-<span class="mono" dir="ltr">#test</span>) — ה-4 נובע מספירת זוג שנמדד כתקלה אחת. למרחק ברמת המעגל <span class="mono" dir="ltr">d<sub>circ</sub></span> יש כאן רק חסם עליון: אופרטור לוגי משובץ במשקל <span class="mono" dir="ltr">w</span> הוא <span class="mono" dir="ltr">w</span> תקלות EM3 בו־זמניות שלא מתגלות (נבדק ישירות במעגל); המאמר מחפש גם תקלות בזמנים שונים, ומוצא פחות (מצוטט בהמשך).<br><b>ומה עם הקוד הסטטי שמאחור?</b> חיפוש ממצה (חישוב שלנו) על קודי ה-BB במשקל 8 מתחנה ④: <span class="mono" dir="ltr">[[48,16,4]]</span>, <span class="mono" dir="ltr">[[72,14,8]]</span>, <span class="mono" dir="ltr">[[144,14, 11 ≤ d ≤ 14]]</span>. ב-288 המרחק המשובץ של Stairway (9) <b>אינו</b> המרחק של הקוד הסטטי (8): רק מקומית שתי הרשתות זהות; תנאי השפה <span class="mono" dir="ltr">Λ′</span> מפותלים בזמן (לכל וקטור יש רכיב <span class="mono" dir="ltr">j₀</span> — "a form of time-vortex", §III B; ראו במילון), כך שקוד ה-Stairway איננו פשוט "המעגל של הקוד הסטטי". המאמר מפנה שם ל-Kishony–Berg, <i>Increasing the distance of topological codes with time vortex defects</i> (<a href="https://arxiv.org/abs/2502.12236" target="_blank" rel="noopener">arXiv:2502.12236</a>).</span>');
 
   /* ---------- E: comparison (all numbers quoted) ---------- */
   F.card('<b>מה הרווחנו?</b> מדד BPT: <span class="mono" dir="ltr">kd²/n</span> (גבוה = יותר מידע מוגן לקיוביט). המספרים בטבלה מצוטטים מהמאמרים; שורת Bolza המעודן שוחזרה גם בחישוב בשלב 5, ומרחקי Stairway — בתחנה ⑤ (<span class="mono" dir="ltr">kd²/n</span> של השורה <span class="mono" dir="ltr">[[256,10,4]]</span> חושב מהפרמטרים: 10·16/256). שתי שורות ה-256 הן קודים שונים: Bolza מעודן (<span class="mono" dir="ltr">k=4</span>) והקוד שמולו Stairway משווה ב-Fig. 9 (<span class="mono" dir="ltr">k=10</span>).');
