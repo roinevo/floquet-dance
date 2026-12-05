@@ -67,7 +67,7 @@ table.cmp td,table.cmp th{border-bottom:1px solid var(--line);padding:5px 8px;te
 table.cmp th{color:var(--dim);font-weight:600}
 svg text{font-family:"JetBrains Mono",Consolas,monospace;pointer-events:none}
 .pulse{animation:pulse .55s ease-out}
-@keyframes pulse{0%{stroke-width:13;stroke-opacity:1;filter:drop-shadow(0 0 6px #fff)}100%{}}
+@keyframes pulse{0%{stroke-width:12;stroke-opacity:1}100%{}}
 .flash{animation:flash .9s ease-in-out infinite alternate}
 @keyframes flash{from{opacity:.45}to{opacity:1}}
 .pop{animation:pop .35s ease-out}
@@ -676,6 +676,52 @@ QE.embeddedDistance = function (code) {
     const m = QE.minGroupWeight(items); d.push({ c, w: m.w, sp: m.f ? m.f.map(i => items[i].sp) : null });
   }
   return { d, min: Math.min(...d.map(x => x.w)) };
+};
+
+/* ================= matching decoder on the space-time detector graph =================
+   Fault model: one single-qubit Pauli between two rounds.  Because the circuit has no unitaries, the Pauli frame never changes, so a fault
+   (q, P, before round r) flips exactly the outcomes of the later checks that anticommute with P_q; its detector signature follows from the
+   record lists of the detectors (no replay needed).  In the honeycomb-type codes two of the three Paulis flip exactly 2 detectors (these are
+   the edges of the detector graph, cf. Gidney et al. 2108.10457 Sec. 2: the code is matchable); the third flips 4 (= product of the other two).
+   A measurement flip flips 4 detectors = two edges (a Pauli just before the measurement and the same Pauli just after).
+   The graph is periodic in time with the schedule period L, so signatures are stored per phase.
+   det(R): structural detector function (QE.honeycombDetectors / QE.cssDetectors).  Returns {L, base, edges:[per phase], byKey} */
+QE.faultModel = function (code, det) {
+  const L = code.schedule.length, base = 4 * L, end = base + L + 9, R = new QE.Runner(code, { rec: false, signs: false }), dets = [];
+  for (let i = 0; i < end; i++) { R.step(); if (i >= base) for (const d of det(R)) dets.push({ k: d.hex + (d.P || ''), t: i, recs: d.recs }); }
+  const anti = (id, q, P) => { for (const [qq, PP] of code.checks[id].sp) if (qq === q && PP !== P) return 1; return 0; };
+  const edges = [], byKey = new Map(); let n4 = 0;
+  for (let ph = 0; ph < L; ph++) { const r = base + ph, list = []; edges.push(list);
+    for (let q = 0; q < code.n; q++) for (const P of QE.PAULI) { const sig = [];
+      for (const d of dets) { if (d.t < r) continue; let s = 0; for (const m of d.recs) { const hh = R.hist[m]; if (hh.round >= r) s ^= anti(hh.check, q, P); } if (s) sig.push([d.k, d.t - r]); }
+      if (sig.length === 2) { const e = { q, P, ph, sig }; list.push(e); sig.forEach((x, i) => { if (!byKey.has(x[0])) byKey.set(x[0], []); byKey.get(x[0]).push({ e, dt: x[1], ok: sig[1 - i][0], odt: sig[1 - i][1] }); }); } else if (sig.length === 4) n4++; else if (sig.length) throw new Error('fault with ' + sig.length + ' detectors'); } }
+  return { L, base, edges, byKey, n4, code, det };
+};
+/* exact replay of a list of faults: {q, P, r} = Pauli before round r; {check, r} = flipped outcome of that check in round r.
+   Returns the fired detectors [{k, t}] up to round end-1 and whether the final frame (incl. logical information) is clean. */
+QE.replayFaults = function (code, det, faults, end) {
+  const R = new QE.Runner(code, { rec: false, signs: false }), sig = [];
+  for (let i = 0; i < end; i++) { for (const f of faults) if (f.q != null && f.r === i) R.error([[f.q, f.P]]); const fl = new Set(faults.filter(f => f.check != null && f.r === i).map(f => f.check)); R.step(null, fl.size ? fl : null); for (const d of det(R)) if (R.parity(d.recs)) sig.push({ k: d.hex + (d.P || ''), t: i }); }
+  return { sig, clean: R.frameClean() };
+};
+/* Minimum-weight perfect matching of detection events [{k, t}] on the detector graph (every edge = one fault, weight 1).
+   Distances by breadth-first search in space-time; exact matching by dynamic programming over subsets (up to 18 events).
+   Returns {pairs:[{a, b, d, path:[{q,P,r}]}], weight, corr:[{q,P,r}] (the faults on all paths, reduced mod 2)} or {fail: reason}. */
+QE.matchDecode = function (model, ev, pad) {
+  const n = ev.length; if (n === 0) return { pairs: [], weight: 0, corr: [] }; if (n % 2) return { fail: 'odd' }; if (n > 18) return { fail: 'many' };
+  const L = model.L, tmin = Math.min(...ev.map(e => e.t)) - (pad || 6), tmax = Math.max(...ev.map(e => e.t)) + (pad || 6), id = (k, t) => k + '@' + t;
+  const nb = (k, t) => { const out = []; for (const x of model.byKey.get(k) || []) { const r = t - x.dt; if ((((r - x.e.ph) % L) + L) % L !== 0) continue; const t2 = r + x.odt; if (t2 < tmin || t2 > tmax || r < 1) continue; out.push({ k: x.ok, t: t2, f: { q: x.e.q, P: x.e.P, r } }); } return out; };
+  const D = [], prev = [];
+  for (let i = 0; i < n; i++) { const dist = new Map([[id(ev[i].k, ev[i].t), 0]]), pv = new Map(), q = [[ev[i].k, ev[i].t]];
+    for (let h = 0; h < q.length; h++) { const [k, t] = q[h], d0 = dist.get(id(k, t)); for (const y of nb(k, t)) { const key = id(y.k, y.t); if (!dist.has(key)) { dist.set(key, d0 + 1); pv.set(key, { k, t, f: y.f }); q.push([y.k, y.t]); } } }
+    D.push(ev.map(e => dist.has(id(e.k, e.t)) ? dist.get(id(e.k, e.t)) : Infinity)); prev.push(pv); }
+  const full = (1 << n) - 1, best = new Float64Array(full + 1).fill(Infinity), ch = new Int32Array(full + 1).fill(-1); best[0] = 0;
+  for (let m = 0; m < full; m++) { if (best[m] === Infinity) continue; let i = 0; while (m & (1 << i)) i++; for (let j = i + 1; j < n; j++) if (!(m & (1 << j))) { const m2 = m | (1 << i) | (1 << j), v = best[m] + D[i][j]; if (v < best[m2]) { best[m2] = v; ch[m2] = i * 32 + j; } } }
+  if (best[full] === Infinity) return { fail: 'unreachable' };
+  const pairs = [], cm = new Map();
+  for (let m = full; m;) { const i = ch[m] >> 5, j = ch[m] & 31, path = []; let key = id(ev[j].k, ev[j].t); while (prev[i].has(key)) { const p = prev[i].get(key); path.push(p.f); key = id(p.k, p.t); }
+    for (const f of path) { const fk = f.q + f.P + '@' + f.r; if (cm.has(fk)) cm.delete(fk); else cm.set(fk, f); } pairs.push({ a: i, b: j, d: D[i][j], path }); m ^= (1 << i) | (1 << j); }
+  return { pairs: pairs.reverse(), weight: best[full], corr: [...cm.values()] };
 };
 
 /* ================= distances of CSS-type ISGs (Stairway paper Sec. IV A, VI C, App. C) =================
@@ -1458,11 +1504,11 @@ UI.SpaceTime = class {
   /* periodic image of (x,y) closest to (rx,ry) on the La x Lb torus */
   img(x, y, rx, ry) { const hc = this.hc, U = [hc.La * hc.u[0], hc.La * hc.u[1]], W = [hc.Lb * hc.v[0], hc.Lb * hc.v[1]]; let best = [x, y], bd = 1e9; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const X = x + i * U[0] + j * W[0], Y = y + i * U[1] + j * W[1], d = (X - rx) ** 2 + (Y - ry) ** 2; if (d < bd) { bd = d; best = [X, Y]; } } return best; }
   draw(o) {
-    const hc = this.hc, R = o.R, from = Math.max(0, o.from), to = o.to, L = to - from + 1; if (L < 1) return;
+    const hc = this.hc, R = this.R = o.R, from = this.from = Math.max(0, o.from), to = this.to = o.to, L = to - from + 1; if (L < 1) return;
     this.base = 30 + (L - 1) * this.gap + (this.y1 - this.y0) * this.sy;
     const W = 70 + (this.x1 - this.x0) * this.sx + (this.y1 - this.y0) * this.shx + 20, H = this.base + 22;
     const svg = s('svg', { viewBox: '0 0 ' + W.toFixed(0) + ' ' + H.toFixed(0), class: 'stsvg', direction: 'ltr' });
-    const gPl = s('g'), gW = s('g'), gD = s('g'), gE = s('g');
+    const gPl = s('g'), gW = s('g'), gD = s('g'), gE = s('g'), gX = this.gX = s('g');
     const cOf = r => hc.order[r % hc.order.length];
     for (let r = from; r <= to; r++) {
       const l = r - from, c = cOf(r), cPl = r >= 1 ? 3 - c - cOf(r - 1) : -1;
@@ -1475,6 +1521,7 @@ UI.SpaceTime = class {
         const dot = s('circle', { cx: X, cy: Y, r: f ? 7 : isDet ? 4.2 : 2, fill: f ? '#ffd166' : UI.CCOL[hx.c], 'fill-opacity': f ? 1 : isDet ? .75 : .25, stroke: f ? '#fff' : 'none', 'stroke-width': 1.5, class: f ? 'stfire' : '' });
         gD.append(dot);
         if (isDet || f) gD.append(s('circle', { cx: X, cy: Y, r: 11, fill: 'transparent', style: 'cursor:pointer', onclick: () => this.tell(hx, r, f, dot) }));
+        if (this.selD && this.selD[0] === hx.id && this.selD[1] === r) this._re = [hx, r, f, dot];
       }
     }
     // worldline of the selected qubit, and the revealed error
@@ -1495,14 +1542,32 @@ UI.SpaceTime = class {
       const star = s('text', { x: E[0], y: E[1], 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 30, fill: UI.COL[o.err.P], stroke: '#0a0d13', 'stroke-width': 1, text: '✦', class: 'pop', style: 'transform-origin:' + E[0] + 'px ' + E[1] + 'px' });
       gE.append(star, s('text', { x: E[0] + 18, y: E[1] + 1, 'dominant-baseline': 'central', 'font-size': 12, fill: UI.COL[o.err.P], text: o.err.P + ' @ q' + o.err.q }), s('circle', { cx: E[0], cy: E[1], r: 14, fill: 'transparent', style: 'cursor:pointer', onclick: () => this.say('✦ השגיאה: <span class="mono ' + o.err.P + '">' + o.err.P + '</span> על קיוביט ' + o.err.q + ', בין סבב ' + (t - 1) + ' לסבב ' + t + '. הקווים המקווקווים מחברים אותה לגלאים שהדליקה — בזמן ובמרחב.') }));
     }
-    svg.append(gPl, gW, gD, gE); this.svgWrap.innerHTML = ''; this.svgWrap.append(svg);
+    svg.append(gPl, gX, gW, gD, gE); this.svgWrap.innerHTML = ''; this.svgWrap.append(svg);
+    if (this._re) { const a = this._re; this._re = null; this.tell(a[0], a[1], a[2], a[3], true); this.keep = true; } else this.selD = null;
     if (!this.keep) this.say(o.err ? 'הקו הצבעוני = קו העולם של הקיוביט השגוי; ✦ = רגע השגיאה. ללחוץ על ✦ או על נקודה.' : wq != null ? 'הקו המקווקו = קו העולם של הקיוביט שנבחר. האם הגלאים הזהובים צמודים אליו?' : '');
     this.keep = false;
   }
-  tell(hx, r, f, dot) {
-    const cn = UI.CNAME[hx.c];
-    this.say('<b style="color:' + UI.CCOL[hx.c] + '">משושה ' + hx.id + ' (' + cn + ')</b>, סבב ' + r + ': מכפלת 6 התוצאות מסבבים ' + (r - 1) + '–' + r + ' מול סבבים ' + (r - 4) + '–' + (r - 3) + ' (12 תוצאות). ' + (f ? '<b style="color:var(--gold)">נדלק</b> — הערך השתנה.' : 'שקט — אותו ערך.'));
-    this.svgWrap.querySelectorAll('.stsel').forEach(e => e.classList.remove('stsel')); dot.classList.add('stsel'); UI.beep('tick');
+  /* draw the 12 outcomes of the detector (hexagon hx, round r) on their plates: 6 edges in rounds r-1, r and the same 6 in r-4, r-3 */
+  outcomes(hx, r) {
+    const hc = this.hc, R = this.R, gX = this.gX; gX.innerHTML = ''; let hidden = 0; this.pv = [0, 0, 0];
+    const cOf = q => hc.order[q % hc.order.length], [cx, cy] = hx.center;
+    for (const eid of hx.edges) { const e = hc.edges[eid];
+      for (const rr of [r, r - 1, r - 3, r - 4]) { if (cOf(rr) !== e.c) continue;
+        if (rr < this.from || rr > this.to) { hidden++; continue; }
+        const a = this.img(hc.pos[e.q[0]][0], hc.pos[e.q[0]][1], cx, cy), b = this.img(hc.pos[e.q[1]][0], hc.pos[e.q[1]][1], cx, cy), l = rr - this.from;
+        const A = this.P(a[0], a[1], l), B = this.P(b[0], b[1], l), rec = R.hist.find(x => x.round === rr && x.check === eid);
+        if (rec) { this.pv[rr >= r - 1 ? 0 : 1] ^= rec.out; this.pv[2]++; }
+        gX.append(s('line', { x1: A[0], y1: A[1], x2: B[0], y2: B[1], stroke: UI.CCOL[e.c], 'stroke-width': 5, 'stroke-linecap': 'round', class: 'pop', style: 'transform-origin:' + ((A[0] + B[0]) / 2) + 'px ' + ((A[1] + B[1]) / 2) + 'px' }));
+        if (rec) gX.append(s('text', { x: (A[0] + B[0]) / 2, y: (A[1] + B[1]) / 2 - 7, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 800, fill: '#fff', text: rec.out ? '−' : '+' }));
+      } }
+    const T = this.P(cx, cy, r - this.from), Bt = this.P(cx, cy, Math.max(r - 4 - this.from, -0.4));
+    gX.insertBefore(s('line', { x1: T[0], y1: T[1], x2: Bt[0], y2: Bt[1], stroke: UI.CCOL[hx.c], 'stroke-width': 8, 'stroke-opacity': .18, 'stroke-linecap': 'round' }), gX.firstChild);
+    return hidden;
+  }
+  tell(hx, r, f, dot, quiet) {
+    const cn = UI.CNAME[hx.c]; this.selD = [hx.id, r]; const hid = this.outcomes(hx, r), sg = v => '<b class="mono" dir="ltr">' + (v ? '−' : '+') + '</b>', cmp = this.pv[2] === 12 ? ' מכפלת 6 החדשות ' + sg(this.pv[0]) + ', של 6 הישנות ' + sg(this.pv[1]) + '.' : '';
+    this.say('<b style="color:' + UI.CCOL[hx.c] + '">משושה ' + hx.id + ' (' + cn + ')</b>, סבב ' + r + ': מכפלת 6 התוצאות מסבבים ' + (r - 1) + '–' + r + ' מול סבבים ' + (r - 4) + '–' + (r - 3) + ' (12 תוצאות, מסומנות על הלוחות' + (hid ? '; ' + hid + ' מתחת לתצוגה' : '') + ').' + cmp + ' ' + (f ? '<b style="color:var(--gold)">נדלק</b> — הערך השתנה.' : 'שקט — אותו ערך.'));
+    this.svgWrap.querySelectorAll('.stsel').forEach(e => e.classList.remove('stsel')); dot.classList.add('stsel'); if (!quiet) UI.beep('tick');
   }
   say(t) { this.info.innerHTML = t || ''; }
 };
@@ -1597,15 +1662,15 @@ UI.addLevel({ id: 'l2', num: 2, title: 'ה-honeycomb', aha: 'אחרי כל סב�
   const chips = h('div', { class: 'row' }); F.el.append(chips);
   const tl = h('div', { class: 'row', style: 'direction:ltr;justify-content:flex-end;gap:4px' });
   const msg = F.msg();
-  let R, showSuper = false, superRounds = 0, hunt = null, found = 0, showQ = false, Q = null, Q0 = null, nCarry = 0;
+  let R, showST = false, showSuper = false, superRounds = 0, hunt = null, found = 0, showQ = false, Q = null, Q0 = null, nCarry = 0;
   const fired = new Map(), plaqVal = new Map(); // hex -> rounds fired ; hex -> {v, r}
   let oldLabels = [], curLabels = [];
   const seq = new UI.Seq({ refill: roundActions });
   F.el.append(seq.controls());
   const bSup = h('button', { onclick: () => { showSuper = !showSuper; bSup.classList.toggle('on', showSuper); superRounds = 0; draw(); } }, '🕸 רשת־על'),
     bQ = h('button', { onclick: toggleQ, title: 'אופרטור לוגי חיצוני שנישא עם המדידות' }, '〰 מחרוזת לוגית'),
-    bHunt = h('button', { onclick: startHunt }, '🎯 ציד שגיאות'), bReset = h('button', { onclick: reset }, 'איפוס');
-  F.row(bSup, bQ, bHunt, bReset);
+    bST = h('button', { onclick: () => { showST = !showST; bST.classList.toggle('on', showST); draw(); if (showST) UI.focus(stBox); } }, '🧊 מרחב־זמן'), bHunt = h('button', { onclick: startHunt }, '🎯 ציד שגיאות'), bReset = h('button', { onclick: reset }, 'איפוס');
+  F.row(bSup, bQ, bST, bHunt, bReset);
   F.el.append(tl);
   const pick = h('div', { class: 'row' }); F.el.append(pick);
   const stBox = h('div', { class: 'stage', style: 'display:none' }); F.el.append(stBox);
@@ -1631,7 +1696,8 @@ UI.addLevel({ id: 'l2', num: 2, title: 'ה-honeycomb', aha: 'אחרי כל סב�
     if (showQ && Q) chips.append(h('span', { class: 'chip', html: '〰 הוכפלה ב-<b>' + nCarry + '</b> קשתות' }));
     tl.innerHTML = ''; const r0 = Math.max(0, R.round - 12);
     for (let r = r0; r < R.round; r++) { const cc = hc.order[r % 3]; const nf = [...fired.values()].filter(x => x.includes(r)).length; tl.append(h('span', { class: 'chip', style: 'padding:2px 8px;border-color:' + UI.CCOL[cc] + ';color:' + UI.CCOL[cc] + (nf ? ';background:#fff;font-weight:800' : ''), title: 'סבב ' + r }, r + (nf ? '⚑' : ''))); }
-    if (hunt && ST) { stBox.style.display = ''; ST.draw({ R, fired, from: hunt.t - 1, to: R.round - 1, err: hunt.over ? hunt : null, guess: hunt.sel != null ? hunt.sel : null }); } else stBox.style.display = 'none';
+    if (hunt && ST) { stBox.style.display = ''; ST.draw({ R, fired, from: hunt.t - 2, to: R.round - 1, err: hunt.over ? hunt : null, guess: hunt.sel != null ? hunt.sel : null }); }
+    else if (showST && ST && R.round > 0) { stBox.style.display = ''; ST.draw({ R, fired, from: R.round - 7, to: R.round - 1 }); } else stBox.style.display = 'none';
     return a;
   }
   function drawQ() { for (const [q, P] of QE.sparse(Q, n)) for (const p of V.qPos[q]) { V.gT.append(s('circle', { cx: p[0], cy: p[1], r: 10.5, fill: UI.COL[P], stroke: '#ffd166', 'stroke-width': 2.5 })); V.text(p[0], p[1], P, { 'font-size': 12, fill: '#0b0e14', 'font-weight': 800 }); } }
@@ -1727,6 +1793,9 @@ UI.addLevel({ id: 'l2', num: 2, title: 'ה-honeycomb', aha: 'אחרי כל סב�
   reset();
   const run = k => { for (let i = 0; i < k; i++) seq.stepRound(); };
   UI.demo.k2 = () => run(5);
+  UI.demo.play = () => seq.play();
+  UI.demo.st = () => { run(9); bST.click(); const d = [...stBox.querySelectorAll('circle[style*=pointer]')]; if (d.length) d[d.length - 1].dispatchEvent(new MouseEvent('click')); };
+  UI.demo.playsup = () => { bSup.click(); seq.play(); };
   UI.demo.mid = () => { run(4); for (let i = 0; i < 7; i++) seq.stepOne(); };
   UI.demo.sup = () => { run(4); bSup.click(); run(3); };
   UI.demo.q = () => { run(4); bQ.click(); run(1); for (let i = 0; i < 4; i++) seq.stepOne(); };
@@ -1944,7 +2013,7 @@ UI.addLevel({ id: 'l4', num: 4, title: 'CSS honeycomb', aha: 'אותה רשת, �
   F.next();
   draw();
   UI.demo.run = () => { for (let i = 0; i < 10; i++) step(); };
-  UI.demo.tilt = () => { setMode('new'); SV.tick(); SV.tick(); SV.tick(); say(); st2.scrollIntoView(); };
+  UI.demo.tilt = () => { setMode('new'); SV.tick(); SV.tick(); SV.tick(); say(); UI.focus(st2); };
   UI.demo.old = () => { SV.tick(); say(); };
 } });
 
