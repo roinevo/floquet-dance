@@ -1494,7 +1494,7 @@ UI.pathMap = function (cur) {
 };
 UI.home = function () {
   const app = document.getElementById('app'); app.innerHTML = '';
-  app.append(h('div', { class: 'hero' }, h('div', { class: 'logo' }, 'ריקוד Floquet'), h('div', { class: 'sub' }, 'קודים שנוצרים מתוך סדר המדידות — מ‑honeycomb ועד Stairway')));
+  app.append(h('div', { class: 'hero' }, h('div', { class: 'logo' }, 'ריקוד Floquet'), h('div', { class: 'sub', html: 'קודים שנוצרים מתוך סדר המדידות<br>מ‑honeycomb ועד Stairway' })));
   // live mini honeycomb: the real r→g→b schedule on a 3×3 torus (silent)
   try { const hc = QE.honeycombCode(3, 3), V = new UI.HoneyView(hc, { scale: 40, rotate: false, qr: 4.5, pad: 6 }), R = new QE.Runner(hc, { rec: false }), box = h('div', { class: 'heroviz' }, V.svg); app.append(box);
     let old = [], cur = [];
