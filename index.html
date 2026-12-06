@@ -117,6 +117,8 @@ a.btn.go{display:flex;align-items:center;gap:12px;text-decoration:none;max-width
 .nextcard{margin-top:14px}
 .kick{animation:kick 1.3s ease-out forwards}
 @keyframes kick{0%{opacity:0;transform:translateY(4px)}15%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
+/* demo hashes (#lX~name) are for headless screenshots, where animations/transitions freeze: show final states */
+body.demo *{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){.pulse,.pop,.gather,.carry,.kick,.stfire,.stlink,.herepulse,.flash,.hint,.ehint{animation:none!important}.stage polygon,.supg,.olw{transition:none!important}}
 @media(max-width:520px){.stage svg.hv.rot{max-height:54vh;width:auto;max-width:100%;margin:0 auto}.stage{padding:3px}table.cmp .src{display:none}#app{padding:8px 8px 50px}h1{font-size:24px}.hero .logo{font-size:34px}.top .ttl{font-size:17px}button{padding:8px 11px}.card{padding:10px 12px}}
 </style>
@@ -1545,7 +1547,7 @@ UI.route = function () {
   if (id === 'credits') return UI.credits();
   if (id === 'glossary') return UI.glossary();
   const L = UI.LEVELS.find(l => l.id === id && l.mount);
-  UI.inDemo = !!demo;
+  UI.inDemo = !!demo; document.body.classList.toggle('demo', UI.inDemo);
   if (L) { try { UI.demo = {}; L.mount(UI.frame(L)); if (demo && UI.demo[demo]) UI.later(UI.demo[demo], 60); if (demo === 'ovf' && UI.ovfCheck) UI.later(UI.ovfCheck, 1200); } catch (e) { console.error('level error ' + id + ': ' + e.message + '\n' + e.stack); } return; }
   UI.home();
 };
@@ -1560,7 +1562,7 @@ UI.HoneyView = class {
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     const gH = s('g'), gO = s('g'), gE = s('g'), gL = s('g'), gQ = s('g'), gT = s('g');
     this.hexEls = hc.hexes.map(() => []); this.edgeEls = hc.edges.map(() => []); this.qEls = []; for (let i = 0; i < hc.n; i++) this.qEls.push([]);
-    this.hexC = []; this.edgeMid = hc.edges.map(() => []); this.qPos = []; for (let i = 0; i < hc.n; i++) this.qPos.push([]);
+    this.hexC = []; this.edgeMid = hc.edges.map(() => []); this.qPos = []; this.qReal = []; for (let i = 0; i < hc.n; i++) { this.qPos.push([]); this.qReal.push([]); }
     const seenE = new Set(), seenQ = new Set();
     this.handlers = {};
     for (const hx of hc.hexes) {
@@ -1574,7 +1576,7 @@ UI.HoneyView = class {
         const k = key((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
         if (!seenE.has(k)) { seenE.add(k); const e = hc.edges[eid]; const ln = s('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: UI.CCOL[e.c], 'stroke-width': 3, 'stroke-opacity': .28, 'stroke-linecap': 'round' }); const hit = s('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: 'transparent', 'stroke-width': 16, onclick: () => this.fire('edge', eid) }); gE.append(ln, hit); this.edgeEls[eid].push(ln); this.edgeMid[eid].push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); }
         const kq = key(a[0], a[1]);
-        if (!seenQ.has(kq)) { seenQ.add(kq); const real = Math.abs(hc.pos[qa][0] * S - a[0]) < 1 && Math.abs(-hc.pos[qa][1] * S - a[1]) < 1; const c = s('circle', { cx: a[0], cy: a[1], r: opts.qr || 5.5, fill: '#cfd6e4', 'fill-opacity': real ? 1 : .35, stroke: '#0a0d13', 'stroke-width': 1.5, onclick: () => this.fire('qubit', qa) }); const hitq = s('circle', { cx: a[0], cy: a[1], r: 13, fill: 'transparent', onclick: () => this.fire('qubit', qa) }); gQ.append(c, hitq); this.qEls[qa].push(c); this.qPos[qa].push(a); }
+        if (!seenQ.has(kq)) { seenQ.add(kq); const real = Math.abs(hc.pos[qa][0] * S - a[0]) < 1 && Math.abs(-hc.pos[qa][1] * S - a[1]) < 1; const c = s('circle', { cx: a[0], cy: a[1], r: opts.qr || 5.5, fill: '#cfd6e4', 'fill-opacity': real ? 1 : .35, stroke: '#0a0d13', 'stroke-width': 1.5, onclick: () => this.fire('qubit', qa) }); const hitq = s('circle', { cx: a[0], cy: a[1], r: 13, fill: 'transparent', onclick: () => this.fire('qubit', qa) }); gQ.append(c, hitq); this.qEls[qa].push(c); this.qPos[qa].push(a); this.qReal[qa].push(real); }
       }
     }
     const pad = opts.pad == null ? 14 : opts.pad;
@@ -1588,6 +1590,8 @@ UI.HoneyView = class {
     // touch-friendly: a tap anywhere picks the nearest qubit (if a qubit handler is set)
     this.svg.addEventListener('click', ev => { if (this.pickEdges && this.handlers.edge) { const pt0 = this.svg.createSVGPoint(); pt0.x = ev.clientX; pt0.y = ev.clientY; const m0 = this.gRoot.getScreenCTM(); if (!m0) return; const p0 = pt0.matrixTransform(m0.inverse()); let be = -1, bd0 = (0.5 * S) ** 2; this.edgeMid.forEach((arr, e) => arr.forEach(a => { const d = (a[0] - p0.x) ** 2 + (a[1] - p0.y) ** 2; if (d < bd0) { bd0 = d; be = e; } })); ev.stopPropagation(); if (be >= 0) this.fire('edge', be); return; } if (!this.handlers.qubit || ev.target.tagName === 'circle') return; const pt = this.svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const m = this.gRoot.getScreenCTM(); if (!m) return; const p = pt.matrixTransform(m.inverse()); let best = -1, bd = ((ev.target.tagName === 'line' && this.handlers.edge ? 0.17 : 0.33) * S) ** 2; this.qPos.forEach((arr, q) => arr.forEach(a => { const d = (a[0] - p.x) ** 2 + (a[1] - p.y) ** 2; if (d < bd) { bd = d; best = q; } })); if (best >= 0) { ev.stopPropagation(); this.fire('qubit', best); } }, true);
   }
+  /* positions of the real copy only (ghost copies at the seams get no operator letters, so weights can be counted) */
+  realPos(q) { const i = this.qReal[q].indexOf(true); return [this.qPos[q][i < 0 ? 0 : i]]; }
   on(ev, fn) { this.handlers[ev] = fn; return this; }
   fire(ev, id) { if (this.handlers[ev]) this.handlers[ev](id); }
   hex(id, attrs) { for (const el of this.hexEls[id]) for (const k in attrs) el.setAttribute(k, attrs[k]); }
@@ -1984,7 +1988,7 @@ UI.addLevel({ id: 'l2', num: 2, title: 'ה-honeycomb', aha: 'אחרי כל סב�
     else if (showST && ST && R.round > 0) { stBox.style.display = ''; ST.draw({ R, dets, from: R.round - 7, to: R.round - 1, hint: 'ללחוץ על נקודה כדי לראות את 12 התוצאות שהגלאי משווה.' }); } else stBox.style.display = 'none';
     return a;
   }
-  function drawQ() { for (const [q, P] of QE.sparse(Q, n)) for (const p of V.qPos[q]) { V.gT.append(s('circle', { cx: p[0], cy: p[1], r: 10.5, fill: UI.COL[P], stroke: '#ffd166', 'stroke-width': 2.5 })); V.text(p[0], p[1], P, { 'font-size': 12, fill: '#0b0e14', 'font-weight': 800 }); } }
+  function drawQ() { for (const [q, P] of QE.sparse(Q, n)) for (const p of V.realPos(q)) { V.gT.append(s('circle', { cx: p[0], cy: p[1], r: 10.5, fill: UI.COL[P], stroke: '#ffd166', 'stroke-width': 2.5 })); V.text(p[0], p[1], P, { 'font-size': 12, fill: '#0b0e14', 'font-weight': 800 }); } }
   /* ---- one round = carry (optional) + one action per measurement + a closing action ---- */
   function roundActions() {
     if (hunt && hunt.wait === 0 && !hunt.over) return null;
@@ -2131,7 +2135,7 @@ UI.addLevel({ id: 'l3', num: 3, title: 'קיוביט לוגי דינמי', aha: 
     if (showInner) for (const I of inner) if (!QE.commute(I.op, Q0) || true) { if (I !== inner[1]) continue; for (const id of I.edges) for (const el of V.edgeEls[id]) V.gO.append(UI.s('line', { x1: el.getAttribute('x1'), y1: el.getAttribute('y1'), x2: el.getAttribute('x2'), y2: el.getAttribute('y2'), stroke: '#ffd166', 'stroke-width': 13, 'stroke-opacity': .35, 'stroke-linecap': 'round' })); }
     for (const id of b) for (const m of V.edgeMid[id]) V.text(m[0], m[1], '⚠', { 'font-size': 15, fill: '#ffd166' });
     for (let q = 0; q < n; q++) V.qubit(q, { fill: '#cfd6e4', r: 5.5 });
-    for (const [q, P] of QE.sparse(Q, n)) { V.qubit(q, { fill: dead ? '#555' : UI.COL[P], r: 11 }); for (const p of V.qPos[q]) V.text(p[0], p[1], P, { 'font-size': 13, fill: '#0b0e14', 'font-weight': 800 }); }
+    for (const [q, P] of QE.sparse(Q, n)) { V.qubit(q, { fill: dead ? '#555' : UI.COL[P], r: 11 }); V.qEls[q].forEach((el, i) => { if (!V.qReal[q][i]) { el.setAttribute('fill', '#cfd6e4'); el.setAttribute('r', 5.5); } }); for (const p of V.realPos(q)) V.text(p[0], p[1], P, { 'font-size': 13, fill: '#0b0e14', 'font-weight': 800 }); }
     chips.innerHTML = '';
     chips.append(h('span', { class: 'chip', html: 'נמדד עכשיו: <b style="color:' + UI.CCOL[c] + '">' + PA[c] + PA[c] + ' ' + CN[c] + '</b>' }), h('span', { class: 'chip', html: 'הסבב הבא: <b style="color:' + UI.CCOL[cn] + '">' + PA[cn] + PA[cn] + ' ' + CN[cn] + '</b>' }), h('span', { class: 'chip', html: '⚠ <b>' + b.length + '</b>' }), h('span', { class: 'chip', html: 'משקל <span class="mono" dir="ltr">Q</span>: <b>' + QE.weight(Q) + '</b>' }), h('span', { class: 'chip', html: 'סבבים שנישא: <b>' + carried + '</b>' }), h('span', { class: 'chip', html: 'סימן שנצבר מתוצאות: <b class="mono" dir="ltr">' + (sgn ? '−' : '+') + '</b>' }));
   }
